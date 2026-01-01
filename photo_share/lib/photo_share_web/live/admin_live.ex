@@ -1,16 +1,26 @@
 defmodule PhotoShareWeb.AdminLive do
   @moduledoc """
-  LiveView for admin page - manage all albums, view storage stats.
+  LiveView for admin page - manage all albums, view storage stats, sync status.
   """
 
   use PhotoShareWeb, :live_view
 
   alias PhotoShare.Albums
+  alias PhotoShare.Media.{Storage, RemoteStorage}
 
   @impl true
   def mount(_params, _session, socket) do
     albums = Albums.list_albums_with_stats()
     total_storage = Albums.total_storage_used()
+    photos_with_sync = Albums.list_all_photos_with_sync()
+
+    # Check storage box connection status asynchronously
+    socket = if connected?(socket) do
+      send(self(), :check_storage_connection)
+      assign(socket, :connection_status, :checking)
+    else
+      assign(socket, :connection_status, :unknown)
+    end
 
     {:ok,
      socket
@@ -18,7 +28,44 @@ defmodule PhotoShareWeb.AdminLive do
      |> assign(:albums, albums)
      |> assign(:total_storage, total_storage)
      |> assign(:album_count, length(albums))
-     |> assign(:confirm_delete, nil)}
+     |> assign(:confirm_delete, nil)
+     |> assign(:storage_mode, Storage.storage_mode())
+     |> assign(:synced_count, Albums.count_synced_photos())
+     |> assign(:unsynced_count, Albums.count_unsynced_photos())
+     |> assign(:photos_with_sync, photos_with_sync)
+     |> assign(:active_tab, :albums)}
+  end
+
+  @impl true
+  def handle_info(:check_storage_connection, socket) do
+    status = if Storage.remote_enabled?() do
+      case RemoteStorage.check_connection() do
+        {:ok, :connected} -> :connected
+        {:error, _reason} -> :disconnected
+      end
+    else
+      :disabled
+    end
+
+    {:noreply, assign(socket, :connection_status, status)}
+  end
+
+  @impl true
+  def handle_event("switch_tab", %{"tab" => tab}, socket) do
+    {:noreply, assign(socket, :active_tab, String.to_existing_atom(tab))}
+  end
+
+  @impl true
+  def handle_event("refresh_status", _params, socket) do
+    send(self(), :check_storage_connection)
+
+    {:noreply,
+     socket
+     |> assign(:connection_status, :checking)
+     |> assign(:synced_count, Albums.count_synced_photos())
+     |> assign(:unsynced_count, Albums.count_unsynced_photos())
+     |> assign(:photos_with_sync, Albums.list_all_photos_with_sync())
+     |> put_flash(:info, "Refreshing sync status...")}
   end
 
   @impl true
@@ -51,6 +98,9 @@ defmodule PhotoShareWeb.AdminLive do
              |> assign(:total_storage, total_storage)
              |> assign(:album_count, length(albums))
              |> assign(:confirm_delete, nil)
+             |> assign(:synced_count, Albums.count_synced_photos())
+             |> assign(:unsynced_count, Albums.count_unsynced_photos())
+             |> assign(:photos_with_sync, Albums.list_all_photos_with_sync())
              |> put_flash(:info, "Album deleted successfully")}
 
           {:error, _} ->
@@ -98,6 +148,16 @@ defmodule PhotoShareWeb.AdminLive do
       true -> format_date(datetime)
     end
   end
+
+  defp storage_mode_label(:local), do: "Local Only"
+  defp storage_mode_label(:hybrid), do: "Hybrid (Local + Remote)"
+  defp storage_mode_label(:remote), do: "Remote Only"
+  defp storage_mode_label(_), do: "Unknown"
+
+  defp sync_status_badge("both"), do: {"Synced", "bg-emerald-500/20 text-emerald-400 border-emerald-500/30"}
+  defp sync_status_badge("remote"), do: {"Remote", "bg-blue-500/20 text-blue-400 border-blue-500/30"}
+  defp sync_status_badge("local"), do: {"Local", "bg-amber-500/20 text-amber-400 border-amber-500/30"}
+  defp sync_status_badge(_), do: {"Pending", "bg-slate-500/20 text-slate-400 border-slate-500/30"}
 
   @impl true
   def render(assigns) do
@@ -152,6 +212,101 @@ defmodule PhotoShareWeb.AdminLive do
         </header>
 
         <main class="max-w-7xl mx-auto px-6 py-8">
+          <!-- Storage Box Status Card -->
+          <div class="mb-8 p-6 rounded-2xl bg-gradient-to-br from-cyan-500/10 to-teal-500/5 border border-cyan-500/20">
+            <div class="flex items-center justify-between mb-4">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-cyan-500/20 flex items-center justify-center">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 14.25h13.5m-13.5 0a3 3 0 01-3-3m3 3a3 3 0 100 6h13.5a3 3 0 100-6m-16.5-3a3 3 0 013-3h13.5a3 3 0 013 3m-19.5 0a4.5 4.5 0 01.9-2.7L5.737 5.1a3.375 3.375 0 012.7-1.35h7.126c1.062 0 2.062.5 2.7 1.35l2.587 3.45a4.5 4.5 0 01.9 2.7m0 0a3 3 0 01-3 3m0 3h.008v.008h-.008v-.008zm0-6h.008v.008h-.008v-.008zm-3 6h.008v.008h-.008v-.008zm0-6h.008v.008h-.008v-.008z" />
+                  </svg>
+                </div>
+                <div>
+                  <h2 class="text-lg font-semibold text-white">Hetzner Storage Box</h2>
+                  <p class="text-sm text-slate-400">Mode: <%= storage_mode_label(@storage_mode) %></p>
+                </div>
+              </div>
+              <button
+                phx-click="refresh_status"
+                class="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+                title="Refresh status"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" class={"w-5 h-5 #{if @connection_status == :checking, do: "animate-spin"}"} fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+              <!-- Connection Status -->
+              <div class="p-4 rounded-xl bg-white/5 border border-white/5">
+                <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">Connection</p>
+                <div class="flex items-center gap-2">
+                  <%= case @connection_status do %>
+                    <% :connected -> %>
+                      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                      <span class="text-emerald-400 font-medium">Connected</span>
+                    <% :disconnected -> %>
+                      <span class="w-2 h-2 rounded-full bg-red-400"></span>
+                      <span class="text-red-400 font-medium">Disconnected</span>
+                    <% :disabled -> %>
+                      <span class="w-2 h-2 rounded-full bg-slate-500"></span>
+                      <span class="text-slate-400 font-medium">Disabled</span>
+                    <% :checking -> %>
+                      <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                      <span class="text-amber-400 font-medium">Checking...</span>
+                    <% _ -> %>
+                      <span class="w-2 h-2 rounded-full bg-slate-500"></span>
+                      <span class="text-slate-400 font-medium">Unknown</span>
+                  <% end %>
+                </div>
+              </div>
+
+              <!-- Synced Files -->
+              <div class="p-4 rounded-xl bg-white/5 border border-white/5">
+                <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">Synced</p>
+                <p class="text-xl font-bold text-emerald-400"><%= @synced_count %></p>
+              </div>
+
+              <!-- Pending Sync -->
+              <div class="p-4 rounded-xl bg-white/5 border border-white/5">
+                <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">Pending Sync</p>
+                <p class="text-xl font-bold text-amber-400"><%= @unsynced_count %></p>
+              </div>
+
+              <!-- Sync Progress -->
+              <div class="p-4 rounded-xl bg-white/5 border border-white/5">
+                <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">Progress</p>
+                <% total = @synced_count + @unsynced_count %>
+                <% percentage = if total > 0, do: round(@synced_count / total * 100), else: 100 %>
+                <div class="flex items-center gap-2">
+                  <div class="flex-1 h-2 bg-slate-700 rounded-full overflow-hidden">
+                    <div class="h-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all duration-500" style={"width: #{percentage}%"}></div>
+                  </div>
+                  <span class="text-sm font-medium text-white"><%= percentage %>%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tabs -->
+          <div class="flex gap-2 mb-6">
+            <button
+              phx-click="switch_tab"
+              phx-value-tab="albums"
+              class={"px-4 py-2 rounded-lg font-medium transition-colors #{if @active_tab == :albums, do: "bg-indigo-500 text-white", else: "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"}"}
+            >
+              Albums (<%= @album_count %>)
+            </button>
+            <button
+              phx-click="switch_tab"
+              phx-value-tab="files"
+              class={"px-4 py-2 rounded-lg font-medium transition-colors #{if @active_tab == :files, do: "bg-indigo-500 text-white", else: "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"}"}
+            >
+              Files (<%= length(@photos_with_sync) %>)
+            </button>
+          </div>
+
           <!-- Stats Cards -->
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
             <div class="p-6 rounded-2xl bg-gradient-to-br from-indigo-500/10 to-indigo-500/5 border border-indigo-500/20">
@@ -197,6 +352,7 @@ defmodule PhotoShareWeb.AdminLive do
             </div>
           </div>
 
+          <%= if @active_tab == :albums do %>
           <!-- Albums List -->
           <%= if length(@albums) == 0 do %>
             <div class="flex flex-col items-center justify-center py-20 text-center">
@@ -320,6 +476,85 @@ defmodule PhotoShareWeb.AdminLive do
                 </div>
               <% end %>
             </div>
+            <% end %>
+          <% else %>
+            <!-- Files List with Sync Status -->
+            <%= if length(@photos_with_sync) == 0 do %>
+              <div class="flex flex-col items-center justify-center py-20 text-center">
+                <div class="w-20 h-20 mb-6 rounded-2xl bg-white/5 flex items-center justify-center">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-10 h-10 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+                  </svg>
+                </div>
+                <h2 class="text-xl font-semibold text-white mb-2">No files yet</h2>
+                <p class="text-slate-400">Upload some photos to see them here.</p>
+              </div>
+            <% else %>
+              <div class="overflow-hidden rounded-2xl border border-white/5">
+                <table class="w-full">
+                  <thead class="bg-white/[0.02]">
+                    <tr>
+                      <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">File</th>
+                      <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Album</th>
+                      <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Size</th>
+                      <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Sync Status</th>
+                      <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Synced At</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-white/5">
+                    <%= for photo <- @photos_with_sync do %>
+                      <% {label, classes} = sync_status_badge(photo.storage_type) %>
+                      <tr class="hover:bg-white/[0.02] transition-colors">
+                        <td class="px-6 py-4">
+                          <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-slate-700 to-slate-800 flex items-center justify-center overflow-hidden flex-shrink-0">
+                              <img
+                                src={~p"/photos/#{photo.uuid}/thumb"}
+                                alt={photo.original_filename}
+                                class="w-full h-full object-cover"
+                                loading="lazy"
+                              />
+                            </div>
+                            <div class="min-w-0">
+                              <p class="text-sm text-white font-medium truncate max-w-[200px]" title={photo.original_filename}>
+                                <%= photo.original_filename %>
+                              </p>
+                              <p class="text-xs text-slate-500 font-mono truncate"><%= String.slice(photo.uuid, 0..7) %>...</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td class="px-6 py-4">
+                          <%= if photo.album do %>
+                            <a href={~p"/album/#{photo.album.slug}"} class="text-sm text-indigo-400 hover:text-indigo-300 transition-colors">
+                              <%= photo.album.slug %>
+                            </a>
+                          <% else %>
+                            <span class="text-sm text-slate-500">—</span>
+                          <% end %>
+                        </td>
+                        <td class="px-6 py-4">
+                          <span class="text-sm text-slate-300"><%= format_file_size(photo.file_size) %></span>
+                        </td>
+                        <td class="px-6 py-4">
+                          <span class={"inline-flex items-center px-2.5 py-1 text-xs font-medium rounded-full border #{classes}"}>
+                            <%= label %>
+                          </span>
+                        </td>
+                        <td class="px-6 py-4">
+                          <%= if photo.synced_at do %>
+                            <span class="text-sm text-slate-400" title={format_date(photo.synced_at)}>
+                              <%= format_relative_time(photo.synced_at) %>
+                            </span>
+                          <% else %>
+                            <span class="text-sm text-slate-500">—</span>
+                          <% end %>
+                        </td>
+                      </tr>
+                    <% end %>
+                  </tbody>
+                </table>
+              </div>
+            <% end %>
           <% end %>
         </main>
       </div>
@@ -327,4 +562,3 @@ defmodule PhotoShareWeb.AdminLive do
     """
   end
 end
-

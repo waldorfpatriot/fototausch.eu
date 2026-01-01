@@ -243,4 +243,95 @@ defmodule PhotoShare.Albums do
   def delete_photo(%Photo{} = photo) do
     Repo.delete(photo)
   end
+
+  # ============================================================================
+  # Storage Sync
+  # ============================================================================
+
+  @doc """
+  Gets a photo by ID.
+  """
+  @spec get_photo(integer()) :: Photo.t() | nil
+  def get_photo(id) do
+    Photo
+    |> Repo.get(id)
+    |> Repo.preload(:uploader)
+  end
+
+  @doc """
+  Marks a photo as synced to remote storage.
+  """
+  @spec mark_photo_synced(Photo.t(), String.t()) :: {:ok, Photo.t()} | {:error, Ecto.Changeset.t()}
+  def mark_photo_synced(%Photo{} = photo, remote_path) do
+    photo
+    |> Photo.changeset(%{
+      storage_type: "both",
+      remote_path: remote_path,
+      synced_at: DateTime.utc_now() |> DateTime.truncate(:second)
+    })
+    |> Repo.update()
+  end
+
+  @doc """
+  Lists all photos that haven't been synced to remote storage.
+  """
+  @spec list_unsynced_photos() :: [Photo.t()]
+  def list_unsynced_photos do
+    Photo
+    |> where([p], p.storage_type == "local" or is_nil(p.synced_at))
+    |> order_by([p], asc: p.inserted_at)
+    |> Repo.all()
+  end
+
+  @doc """
+  Lists unsynced photos for a specific album.
+  """
+  @spec list_unsynced_photos(integer()) :: [Photo.t()]
+  def list_unsynced_photos(album_id) do
+    Photo
+    |> where([p], p.album_id == ^album_id)
+    |> where([p], p.storage_type == "local" or is_nil(p.synced_at))
+    |> order_by([p], asc: p.inserted_at)
+    |> Repo.all()
+  end
+
+  @doc """
+  Counts unsynced photos.
+  """
+  @spec count_unsynced_photos() :: non_neg_integer()
+  def count_unsynced_photos do
+    Photo
+    |> where([p], p.storage_type == "local" or is_nil(p.synced_at))
+    |> Repo.aggregate(:count)
+  end
+
+  @doc """
+  Counts synced photos (storage_type = "both" or "remote").
+  """
+  @spec count_synced_photos() :: non_neg_integer()
+  def count_synced_photos do
+    Photo
+    |> where([p], p.storage_type in ["both", "remote"] and not is_nil(p.synced_at))
+    |> Repo.aggregate(:count)
+  end
+
+  @doc """
+  Lists all photos with sync status information.
+  Returns photos with preloaded album and uploader.
+  """
+  @spec list_all_photos_with_sync() :: [Photo.t()]
+  def list_all_photos_with_sync do
+    Photo
+    |> order_by([p], [desc: p.inserted_at])
+    |> preload([:uploader, :album])
+    |> Repo.all()
+  end
+
+  @doc """
+  Gets the total count of all photos.
+  """
+  @spec count_all_photos() :: non_neg_integer()
+  def count_all_photos do
+    Repo.aggregate(Photo, :count)
+  end
 end

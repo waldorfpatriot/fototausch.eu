@@ -71,10 +71,9 @@ PhotoShare.Application (one_for_one)
 ├── {DNSCluster, query: dns_cluster_query}
 ├── {Phoenix.PubSub, name: PhotoShare.PubSub}
 ├── {Finch, name: PhotoShare.Finch}
-├── PhotoShare.Media.SftpPoolSupervisor (future)
+├── {Oban, oban_config()}                    # Background jobs (storage sync)
+├── PhotoShare.Media.SftpPool (conditional)  # SFTP connection pool
 │   └── :poolboy workers for SFTP connections
-├── {Oban, oban_config()} (future, for background jobs)
-├── PhotoShare.Cache.CleanupScheduler (future, periodic cleanup)
 └── PhotoShareWeb.Endpoint
 ```
 
@@ -84,8 +83,8 @@ PhotoShare.Application (one_for_one)
 - **Repo**: Uses connection pooling (default 10 connections)
 - **PubSub**: Enables real-time updates across LiveView processes
 - **Finch**: HTTP client for external API calls (emails, etc.)
-- **SFTP Pool** (future): Maintains persistent connections to Storage Box
-- **Oban** (future): Handles async file sync, cleanup jobs
+- **Oban**: Background job processing (storage sync, cleanup)
+- **SFTP Pool**: Poolboy-managed persistent SFTP connections to Storage Box
 
 ### Process Boundaries
 
@@ -96,8 +95,8 @@ PhotoShare.Application (one_for_one)
 | Database Queries | Ecto pool worker | Pooled | Checkout → query → checkin |
 | File Upload | LiveView process | During upload | Chunks handled by same LV process |
 | Thumbnail Gen | Inline in LV | Sync, blocking | Could move to Task.async for large files |
-| SFTP Operations | Poolboy worker | Pooled | (Future) Persistent SSH connections |
-| Background Jobs | Oban worker | Supervised | (Future) Retriable, isolated |
+| SFTP Operations | Poolboy worker | Pooled | Persistent SSH connections |
+| Background Jobs | Oban worker | Supervised | Retriable, isolated |
 | PubSub Broadcast | Async message | Fire-and-forget | Non-blocking notification |
 
 ### Error Handling Philosophy
@@ -177,7 +176,7 @@ Instrument key operations using Telemetry for metrics and debugging:
   %{photo_id: photo_id, source_size: size}
 )
 
-# SFTP operations (future)
+# SFTP operations
 :telemetry.execute(
   [:photo_share, :sftp, :upload],
   %{duration: duration, bytes: size},
@@ -499,8 +498,8 @@ This opens the iOS share sheet where users can "Save Image"
 - [ ] Health check endpoint
 
 ### Phase 5: OTP Hardening (Week 6)
-- [ ] SFTP connection pool (Poolboy)
-- [ ] Background sync worker (Oban)
+- [x] SFTP connection pool (Poolboy)
+- [x] Background sync worker (Oban)
 - [ ] Graceful shutdown handling
 - [ ] Circuit breaker for external services
 - [ ] Structured logging (Logger metadata)
@@ -803,7 +802,7 @@ mix phx.server
 
 ## Questions to Decide
 
-1. ~~**Storage**: Local disk vs S3/Cloudflare R2?~~ → **Decided: Hetzner Storage Box via SFTP**
+1. ~~**Storage**: Local disk vs S3/Cloudflare R2?~~ → ✅ **Hetzner Storage Box via SFTP** (implemented)
 2. **Max album size**: 1GB? 5GB? Unlimited?
 3. **Expiration policy**: Keep forever vs auto-delete after X days?
 4. **Domain name**: What URL will this be hosted at?
@@ -811,385 +810,158 @@ mix phx.server
 
 ---
 
-## Hetzner Storage Box Integration Plan
+## Hetzner Storage Box Integration ✅
 
 ### Overview
 
-Move photo storage from local disk to **Hetzner Storage Box** for:
+Photo storage uses **Hetzner Storage Box** for:
 - ✅ Cost-effective storage (1TB for ~€3.81/month)
 - ✅ Offsite backup / data durability
 - ✅ Snapshots for data protection
 - ✅ Scalable (up to 20TB on BX41)
 
-### Hetzner Storage Box Details
+### Configuration
 
-| Feature | Value |
+| Setting | Value |
 |---------|-------|
-| Protocols | SFTP, SCP, FTP, WebDAV, SMB/CIFS, rsync, BorgBackup |
-| Recommended | **SFTP** (secure, well-supported in Erlang/Elixir) |
-| Access Host | `uXXXXXX.your-storagebox.de` |
-| Port | 22 (SFTP), 23 (SSH) |
-| Auth | Username + password or SSH keys |
+| Host | `u525698.your-storagebox.de` |
+| Port | 22 (SFTP) |
+| Username | `u525698` |
+| Auth | SSH key (`~/.ssh/hetzner_storage_box`) |
+| Base Path | `/home` |
+| Mode | `hybrid` (local + async sync to remote) |
 
-### Architecture Decision: SFTP via Erlang's `:ssh` Module
+### SSH Key
 
-**Why SFTP over WebDAV/S3:**
-- Erlang/OTP has a robust built-in `:ssh` and `:ssh_sftp` module
-- No external dependencies needed
-- Secure by default (SSH)
-- Hetzner Storage Box works great with SFTP
+```bash
+# Key files (already configured)
+Private key: ~/.ssh/hetzner_storage_box
+Public key:  ~/.ssh/hetzner_storage_box.pub
 
-**The implementation pattern:**
-1. **Write-through**: Photos uploaded → processed locally → pushed to Storage Box
-2. **Read-through with caching**: Thumbnails/originals fetched from Storage Box → cached locally
-3. **Async uploads**: Don't block the user while pushing to remote storage
+# Test connection
+sftp -i ~/.ssh/hetzner_storage_box u525698@u525698.your-storagebox.de
+```
 
-### Directory Structure on Storage Box
+### Directory Structure
 
 ```
 /home/
-├── albums/
-│   └── {album_id}/
-│       ├── originals/
-│       │   └── {photo_uuid}.{ext}
-│       └── thumbnails/
-│           └── {photo_uuid}_thumb.webp
+└── albums/
+    └── {album_id}/
+        ├── originals/
+        │   └── {photo_uuid}.{ext}
+        └── thumbnails/
+            └── {photo_uuid}_thumb.webp
 ```
 
-### Implementation Tasks
+### Storage Modes
 
-#### Phase 1: SFTP Client Module 
-Create `PhotoShare.Media.RemoteStorage` module:
+| Mode | Behavior |
+|------|----------|
+| `local` | Files stored only on local disk |
+| `hybrid` | Local storage + async sync to Storage Box (default) |
+| `remote` | Primary on Storage Box, local cache only |
+
+### Architecture
+
+**Hybrid Mode (default):**
+1. Photos saved locally first (fast, synchronous)
+2. `StorageSyncWorker` uploads to Storage Box (async via Oban)
+3. Local files serve as cache
+4. Photos marked as `storage_type: "both"` when synced
+
+### Implemented Modules
+
+| Module | Purpose |
+|--------|---------|
+| `PhotoShare.Media.RemoteStorage` | SFTP client using Erlang's `:ssh` module |
+| `PhotoShare.Media.SftpPool` | Poolboy connection pool (5 persistent connections) |
+| `PhotoShare.Workers.StorageSyncWorker` | Oban worker for async uploads |
+| `PhotoShare.Media.Storage` | Hybrid storage with cache management |
+
+### Database Fields (photos table)
 
 ```elixir
-defmodule PhotoShare.Media.RemoteStorage do
-  @moduledoc """
-  SFTP client for Hetzner Storage Box.
-  Uses Erlang's :ssh_sftp for file operations.
-  """
-  
-  # Configuration (from runtime.exs)
-  # config :photo_share, :storage_box,
-  #   host: "u525698.your-storagebox.de",
-  #   port: 22,
-  #   username: "u525698",
-  #   use SSH keys
-  
-  @doc "Upload a file to the Storage Box"
-  def upload(local_path, remote_path)
-  
-  @doc "Download a file from the Storage Box"  
-  def download(remote_path, local_path)
-  
-  @doc "Check if a file exists"
-  def exists?(remote_path)
-  
-  @doc "Delete a file"
-  def delete(remote_path)
-  
-  @doc "Delete a directory recursively"
-  def delete_dir(remote_path)
-  
-  @doc "Create directory (with parents)"
-  def mkdir_p(remote_path)
-  
-  @doc "List files in directory"
-  def list_dir(remote_path)
-end
+:storage_type  # "local" | "remote" | "both"
+:remote_path   # Path on Storage Box (e.g., "/home/albums/1/originals/uuid.png")
+:synced_at     # When synced to remote storage
 ```
 
-#### Phase 2: Connection Pool
-Use a connection pool to avoid opening/closing SFTP connections for each operation:
-
-```elixir
-# Add to deps:
-# {:poolboy, "~> 1.5"}
-
-defmodule PhotoShare.Media.SftpPool do
-  @moduledoc """
-  Connection pool for SFTP connections to Storage Box.
-  Maintains a pool of 5-10 persistent connections.
-  """
-  
-  # Checkout a connection, run operation, checkin
-  def with_connection(fun)
-end
-```
-
-#### Phase 3: Hybrid Storage Strategy
-
-```elixir
-defmodule PhotoShare.Media.Storage do
-  @moduledoc """
-  Hybrid storage: local cache + remote Storage Box.
-  
-  UPLOAD FLOW:
-  1. Save to local temp directory
-  2. Process (generate thumbnail, extract EXIF)
-  3. Push original + thumbnail to Storage Box (async)
-  4. Store remote paths in database
-  5. Keep local copy as cache (with TTL)
-  
-  DOWNLOAD FLOW:
-  1. Check local cache
-  2. If not cached, fetch from Storage Box
-  3. Cache locally for subsequent requests
-  """
-  
-  # Local cache directory (cleared periodically)
-  @cache_dir "priv/static/uploads/.cache"
-  
-  # Cache TTL (keep files for 1 hour after last access)
-  @cache_ttl_hours 1
-end
-```
-
-#### Phase 4: Configuration
-
-```elixir
-# config/runtime.exs
-config :photo_share, :storage,
-  # :local | :remote | :hybrid
-  mode: System.get_env("STORAGE_MODE", "local") |> String.to_atom(),
-  
-  # Hetzner Storage Box settings
-  storage_box: [
-    host: System.get_env("STORAGE_BOX_HOST"),
-    port: System.get_env("STORAGE_BOX_PORT", "22") |> String.to_integer(),
-    username: System.get_env("STORAGE_BOX_USER"),
-    password: System.get_env("STORAGE_BOX_PASSWORD"),
-    base_path: System.get_env("STORAGE_BOX_BASE_PATH", "/home")
-  ],
-  
-  # Local cache settings (for hybrid mode)
-  cache: [
-    enabled: true,
-    path: "priv/static/uploads/.cache",
-    max_size_gb: 10,
-    ttl_hours: 1
-  ]
-```
-
-#### Phase 5: Database Changes
-
-Add `storage_type` to photos table to track where files are stored:
-
-```elixir
-# Migration: add_storage_fields_to_photos
-alter table(:photos) do
-  add :storage_type, :string, default: "local"  # "local" | "remote" | "both"
-  add :remote_path, :string                      # Path on Storage Box
-  add :synced_at, :utc_datetime                  # When synced to remote
-end
-```
-
-#### Phase 6: Background Sync Worker
-
-```elixir
-defmodule PhotoShare.Workers.StorageSyncWorker do
-  @moduledoc """
-  Background worker to sync local files to Storage Box.
-  Uses Oban for job processing.
-  """
-  use Oban.Worker
-  
-  # Enqueue after successful upload:
-  # Oban.insert(StorageSyncWorker.new(%{photo_id: photo.id}))
-  
-  @impl Oban.Worker
-  def perform(%Oban.Job{args: %{"photo_id" => photo_id}}) do
-    photo = Photos.get_photo!(photo_id)
-    
-    with :ok <- upload_original(photo),
-         :ok <- upload_thumbnail(photo),
-         {:ok, _photo} <- Photos.mark_synced(photo) do
-      :ok
-    end
-  end
-end
-```
-
-### File Operations Comparison
-
-| Operation | Local Storage | Hetzner Storage Box |
-|-----------|---------------|---------------------|
-| Save original | `File.cp/2` | `:ssh_sftp.write_file/3` |
-| Save thumbnail | `File.write/2` | `:ssh_sftp.write_file/3` |
-| Read file | `File.read/1` | `:ssh_sftp.read_file/2` |
-| Delete file | `File.rm/1` | `:ssh_sftp.delete/2` |
-| Delete album | `File.rm_rf/1` | Recursive SFTP delete |
-| Check exists | `File.exists?/1` | `:ssh_sftp.read_file_info/2` |
-
-### Erlang SFTP Example (Idiomatic Elixir)
-
-```elixir
-defmodule PhotoShare.Media.RemoteStorage do
-  @moduledoc """
-  SFTP client for Hetzner Storage Box using Erlang's :ssh module.
-  Follows Elixir patterns: with expressions, tagged tuples, proper cleanup.
-  """
-
-  require Logger
-
-  @type connection :: {pid(), pid()}  # {ssh_conn, sftp_channel}
-
-  @spec connect() :: {:ok, connection()} | {:error, term()}
-  def connect do
-    config = Application.get_env(:photo_share, :storage_box)
-    
-    with {:ok, conn} <- start_ssh_connection(config),
-         {:ok, channel} <- start_sftp_channel(conn) do
-      {:ok, {conn, channel}}
-    else
-      {:error, reason} = error ->
-        Logger.error("Failed to connect to Storage Box: #{inspect(reason)}")
-        error
-    end
-  end
-
-  @spec upload(String.t(), String.t()) :: :ok | {:error, term()}
-  def upload(local_path, remote_path) do
-    with {:ok, {conn, channel}} <- connect(),
-         {:ok, content} <- File.read(local_path),
-         :ok <- ensure_remote_dir(channel, remote_path),
-         :ok <- write_remote_file(channel, remote_path, content) do
-      cleanup(conn, channel)
-      :ok
-    else
-      {:error, reason} = error ->
-        Logger.error("Upload failed for #{local_path}: #{inspect(reason)}")
-        error
-    end
-  end
-
-  # Private helpers with clear responsibilities
-
-  defp start_ssh_connection(config) do
-    host = config[:host] |> to_charlist()
-    port = config[:port] || 22
-    user = config[:username] |> to_charlist()
-    pass = config[:password] |> to_charlist()
-
-    :ssh.connect(host, port, [
-      user: user,
-      password: pass,
-      silently_accept_hosts: true,
-      user_interaction: false,
-      connect_timeout: 10_000
-    ])
-  end
-
-  defp start_sftp_channel(conn) do
-    case :ssh_sftp.start_channel(conn) do
-      {:ok, channel} -> {:ok, channel}
-      {:error, reason} ->
-        :ssh.close(conn)
-        {:error, {:sftp_channel_failed, reason}}
-    end
-  end
-
-  defp ensure_remote_dir(channel, remote_path) do
-    remote_dir = Path.dirname(remote_path)
-    mkdir_p(channel, remote_dir)
-    :ok
-  end
-
-  defp write_remote_file(channel, remote_path, content) do
-    case :ssh_sftp.write_file(channel, to_charlist(remote_path), content) do
-      :ok -> :ok
-      {:error, reason} -> {:error, {:write_failed, reason}}
-    end
-  end
-
-  defp mkdir_p(channel, path) do
-    path
-    |> Path.split()
-    |> Enum.reduce("", fn part, acc ->
-      current = Path.join(acc, part)
-      # Ignore errors - directory might already exist
-      :ssh_sftp.make_dir(channel, to_charlist(current))
-      current
-    end)
-  end
-
-  defp cleanup(conn, channel) do
-    :ssh_sftp.stop_channel(channel)
-    :ssh.close(conn)
-  end
-end
-```
-
-**Key Elixir Patterns Used:**
-- `with` for happy-path chaining
-- Tagged tuples `{:ok, _}` / `{:error, _}` for results
-- `@spec` for documentation and Dialyzer
-- Logger for observability
-- Small, focused private functions
-
-### Migration Strategy
-
-1. **Phase A: Dual-write** (new uploads go to both local + remote)
-2. **Phase B: Backfill** (migrate existing photos to Storage Box)
-3. **Phase C: Primary remote** (serve from Storage Box, local as cache only)
-4. **Phase D: Cleanup** (remove local-only storage code)
-
-### Environment Variables
+### Environment Variables (optional overrides)
 
 ```bash
-# .env or fly.io secrets
-STORAGE_MODE=hybrid                           # local | remote | hybrid
-STORAGE_BOX_HOST=uXXXXXX.your-storagebox.de
-STORAGE_BOX_PORT=22
-STORAGE_BOX_USER=uXXXXXX
-STORAGE_BOX_PASSWORD=your-password
-STORAGE_BOX_BASE_PATH=/home
+STORAGE_MODE=hybrid                              # local | remote | hybrid
+STORAGE_BOX_HOST=u525698.your-storagebox.de      # default
+STORAGE_BOX_USER=u525698                         # default
+STORAGE_BOX_KEY_PATH=~/.ssh/hetzner_storage_box  # default
+STORAGE_BOX_PASSWORD=                            # use password instead of key
+STORAGE_BOX_BASE_PATH=/home                      # default
 ```
 
-### Cost Estimate
+### Cost
 
-| Plan | Storage | Monthly Cost | Per GB |
-|------|---------|--------------|--------|
-| BX11 | 1 TB | €3.81 | €0.0037 |
-| BX21 | 5 TB | €10.35 | €0.0021 |
-| BX31 | 10 TB | €18.91 | €0.0019 |
-| BX41 | 20 TB | €36.43 | €0.0018 |
+| Plan | Storage | Monthly Cost |
+|------|---------|--------------|
+| **BX11** | 1 TB | €3.81 |
+| BX21 | 5 TB | €10.35 |
+| BX31 | 10 TB | €18.91 |
 
-For a photo sharing app, **BX11 (1TB)** is a great starting point at ~€4/month.
+### Implementation Status
 
-### Dependencies to Add
-
-```elixir
-# mix.exs
-defp deps do
-  [
-    # ... existing deps ...
-    {:oban, "~> 2.17"},      # Background job processing
-    {:poolboy, "~> 1.5"},    # Connection pooling
-  ]
-end
-```
-
-### Implementation Checklist
-
-- [ ] Order Hetzner Storage Box (BX11 recommended to start)
-- [ ] Enable SFTP access in Hetzner Robot panel
-- [ ] Set up SSH key or note password
-- [ ] Create `PhotoShare.Media.RemoteStorage` module
-- [ ] Create `PhotoShare.Media.SftpPool` connection pool
-- [ ] Add Oban for background job processing
-- [ ] Create `StorageSyncWorker` for async uploads
-- [ ] Add migration for `storage_type`, `remote_path`, `synced_at` fields
-- [ ] Update `Storage` module with hybrid mode
-- [ ] Add local cache cleanup task
-- [ ] Add configuration in `runtime.exs`
+- [x] SSH key setup (`~/.ssh/hetzner_storage_box`)
+- [x] Connection tested and working
+- [x] `PhotoShare.Media.RemoteStorage` module
+- [x] `PhotoShare.Media.SftpPool` connection pool
+- [x] Oban for background job processing
+- [x] `StorageSyncWorker` for async uploads
+- [x] Migration for `storage_type`, `remote_path`, `synced_at` fields
+- [x] `Storage` module with hybrid mode
+- [x] Configuration in `runtime.exs`
+- [x] Admin sync status dashboard (`/admin`)
 - [ ] Create backfill script for existing photos
+- [ ] Add cache cleanup scheduled task
 - [ ] Add monitoring/alerting for sync failures
-- [ ] Test download/serve from Storage Box
-- [ ] Update delete flows to remove from Storage Box
 
 ---
 
 ## Changelog / Recent Updates
+
+### 2026-01-01: Admin Sync Status Dashboard
+
+#### Added: Hetzner Storage Box Sync Status to `/admin`
+The admin page now shows a comprehensive sync status dashboard:
+
+**Storage Box Status Card:**
+- **Connection Status**: Real-time connection check (Connected/Disconnected/Checking)
+- **Storage Mode**: Shows current mode (Local Only, Remote Only, or Hybrid)
+- **Synced Files**: Count of photos synced to Storage Box
+- **Pending Sync**: Count of photos waiting to sync
+- **Progress Bar**: Visual percentage of sync completion
+
+**File Sync Table (new tab):**
+- Lists all photos with their sync status
+- Columns: Thumbnail, Filename, Album, Uploader, Storage Type, Synced At
+- Storage Type badges: `local` (yellow), `both` (green), `remote` (blue)
+- Shows "—" for unsynced files
+- Tabbed interface: Albums | Files
+
+**Files Changed:**
+- `photo_share/lib/photo_share/media/remote_storage.ex`
+  - Added `check_connection/0` to test Storage Box connectivity
+  
+- `photo_share/lib/photo_share/albums.ex`
+  - Added `count_synced_photos/0` for synced file count
+  - Added `list_all_photos_with_sync/0` to list photos with preloaded album/uploader
+  - Added `count_all_photos/0` for total photo count
+
+- `photo_share/lib/photo_share_web/live/admin_live.ex`
+  - Complete rewrite with sync status dashboard
+  - Tabbed interface for Albums and Files views
+  - Async connection status checking
+  - Formatted file size display
+  - Retry connection button
+
+---
 
 ### 2026-01-01: Admin Page & Navigation
 
