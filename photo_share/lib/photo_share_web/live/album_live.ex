@@ -1,0 +1,859 @@
+defmodule PhotoShareWeb.AlbumLive do
+  @moduledoc """
+  LiveView for viewing and uploading photos to an album.
+  """
+
+  use PhotoShareWeb, :live_view
+
+  require Logger
+
+  alias PhotoShare.Albums
+  alias PhotoShare.Albums.{Album, Photo}
+  alias PhotoShare.Media.{ContentType, Storage, Thumbnail}
+
+  # Upload configuration
+  @max_entries 50
+  @max_file_size 50 * 1024 * 1024  # 50MB
+
+  @impl true
+  def mount(%{"slug" => slug}, session, socket) do
+    with {:ok, album} <- fetch_album(slug),
+         :ok <- check_not_expired(album) do
+      mount_album(album, session, socket)
+    else
+      {:error, :not_found} ->
+        {:ok,
+         socket
+         |> put_flash(:error, "Album not found")
+         |> push_navigate(to: ~p"/")}
+
+      {:error, :expired} ->
+        {:ok,
+         socket
+         |> put_flash(:error, "This album has expired")
+         |> push_navigate(to: ~p"/")}
+    end
+  end
+
+  @spec fetch_album(String.t()) :: {:ok, Album.t()} | {:error, :not_found}
+  defp fetch_album(slug) do
+    case Albums.get_album_by_slug(slug) do
+      nil -> {:error, :not_found}
+      album -> {:ok, album}
+    end
+  end
+
+  @spec check_not_expired(Album.t()) :: :ok | {:error, :expired}
+  defp check_not_expired(album) do
+    if Album.expired?(album), do: {:error, :expired}, else: :ok
+  end
+
+  # Pattern matching for authentication check instead of nested if/else
+  @spec mount_album(Album.t(), map(), Phoenix.LiveView.Socket.t()) :: {:ok, Phoenix.LiveView.Socket.t()}
+  defp mount_album(album, session, socket) do
+    case {Album.password_protected?(album), authenticated?(album, session)} do
+      {true, false} ->
+        {:ok, push_navigate(socket, to: ~p"/album/#{album.slug}/auth")}
+
+      _ ->
+        setup_album(album, socket)
+    end
+  end
+
+  @spec authenticated?(Album.t(), map()) :: boolean()
+  defp authenticated?(album, session) do
+    authenticated_slugs = Map.get(session, "authenticated_albums", [])
+    album.slug in authenticated_slugs
+  end
+
+  @spec setup_album(Album.t(), Phoenix.LiveView.Socket.t()) :: {:ok, Phoenix.LiveView.Socket.t()}
+  defp setup_album(album, socket) do
+    photos = Albums.list_photos(album.id)
+    uploaders = Albums.list_uploaders(album.id)
+
+    socket =
+      socket
+      |> assign(:page_title, "Album")
+      |> assign(:album, album)
+      |> assign(:photos, photos)
+      |> assign(:uploaders, uploaders)
+      |> assign(:uploader_name, "")
+      |> assign(:current_uploader_id, nil)
+      |> assign(:show_upload_modal, false)
+      |> assign(:show_download_modal, false)
+      |> assign(:show_quality_reminder, false)
+      |> assign(:show_lightbox, false)
+      |> assign(:lightbox_photo, nil)
+      |> assign(:uploading, false)
+      |> assign(:upload_progress, 0)
+      |> allow_upload(:photos,
+          accept: ~w(.jpg .jpeg .png .gif .webp .heic .heif image/jpeg image/png image/gif image/webp image/heic image/heif),
+          max_entries: @max_entries,
+          max_file_size: @max_file_size,
+          chunk_timeout: 60_000,
+          auto_upload: false,
+          progress: &handle_progress/3
+        )
+
+    if connected?(socket) do
+      # Subscribe to album updates for real-time sync
+      Phoenix.PubSub.subscribe(PhotoShare.PubSub, "album:#{album.id}")
+    end
+
+    {:ok, socket}
+  end
+
+  # Handle upload progress
+  defp handle_progress(:photos, entry, socket) do
+    if entry.done? do
+      Logger.debug("Upload complete: #{entry.client_name}")
+    else
+      Logger.debug("Upload progress: #{entry.client_name} - #{entry.progress}%")
+    end
+    {:noreply, socket}
+  end
+
+  @impl true
+  def handle_event("open_upload_modal", _params, socket) do
+    # Skip quality reminder if we have a cached uploader name
+    if socket.assigns[:cached_uploader_name] do
+      socket =
+        socket
+        |> assign(:uploader_name, socket.assigns.cached_uploader_name)
+        |> assign(:show_upload_modal, true)
+      {:noreply, socket}
+    else
+      {:noreply, assign(socket, :show_quality_reminder, true)}
+    end
+  end
+
+  @impl true
+  def handle_event("load_cached_uploader", %{"name" => name}, socket) do
+    {:noreply, assign(socket, :cached_uploader_name, name)}
+  end
+
+  @impl true
+  def handle_event("update_uploader_name", %{"uploader_name" => name}, socket) do
+    {:noreply, assign(socket, :uploader_name, name)}
+  end
+
+  @impl true
+  def handle_event("confirm_quality_reminder", params, socket) do
+    name = params["uploader_name"] || ""
+    remember = params["remember_me"] == "true"
+
+    socket =
+      socket
+      |> assign(:uploader_name, name)
+      |> assign(:show_quality_reminder, false)
+      |> assign(:show_upload_modal, true)
+
+    # Cache the name if checkbox is checked and name is provided
+    socket =
+      if remember && String.trim(name) != "" do
+        socket
+        |> assign(:cached_uploader_name, name)
+        |> push_event("cache_uploader_name", %{name: name})
+      else
+        socket
+      end
+
+    {:noreply, socket}
+  end
+
+  @impl true
+  def handle_event("close_upload_modal", _params, socket) do
+    {:noreply,
+     socket
+     |> assign(:show_upload_modal, false)
+     |> assign(:show_quality_reminder, false)}
+  end
+
+  @impl true
+  def handle_event("validate", _params, socket) do
+    {:noreply, socket}
+  end
+
+  @impl true
+  def handle_event("cancel-upload", %{"ref" => ref}, socket) do
+    {:noreply, cancel_upload(socket, :photos, ref)}
+  end
+
+  @impl true
+  def handle_event("save_photos", _params, socket) do
+    album = socket.assigns.album
+    uploader_name = socket.assigns.uploader_name
+
+    # Get or create uploader
+    {:ok, uploader} = Albums.get_or_create_uploader(album.id, uploader_name)
+
+    upload_results =
+      consume_uploaded_entries(socket, :photos, fn %{path: path}, entry ->
+        process_upload(album, uploader, path, entry)
+      end)
+
+    # Count successful uploads
+    {successes, failures} = Enum.split_with(upload_results, &match?({:ok, %Photo{}}, &1))
+    success_count = length(successes)
+    failure_count = length(failures)
+
+    # Log failures
+    if failure_count > 0 do
+      Logger.warning("Failed to process #{failure_count} photo upload(s) for album #{album.id}")
+    end
+
+    # Broadcast update to other viewers
+    Phoenix.PubSub.broadcast(PhotoShare.PubSub, "album:#{album.id}", :photos_updated)
+
+    # Refresh photos list
+    photos = Albums.list_photos(album.id)
+    uploaders = Albums.list_uploaders(album.id)
+
+    flash_message = build_upload_flash_message(success_count, failure_count)
+
+    {:noreply,
+     socket
+     |> assign(:photos, photos)
+     |> assign(:uploaders, uploaders)
+     |> assign(:current_uploader_id, uploader && uploader.id)
+     |> assign(:show_upload_modal, false)
+     |> put_flash(:info, flash_message)}
+  end
+
+  @impl true
+  def handle_event("open_download_modal", _params, socket) do
+    {:noreply, assign(socket, :show_download_modal, true)}
+  end
+
+  @impl true
+  def handle_event("close_download_modal", _params, socket) do
+    {:noreply, assign(socket, :show_download_modal, false)}
+  end
+
+  @impl true
+  def handle_event("open_lightbox", %{"uuid" => uuid}, socket) do
+    photo = Enum.find(socket.assigns.photos, &(&1.uuid == uuid))
+    {:noreply,
+     socket
+     |> assign(:show_lightbox, true)
+     |> assign(:lightbox_photo, photo)}
+  end
+
+  @impl true
+  def handle_event("close_lightbox", _params, socket) do
+    {:noreply,
+     socket
+     |> assign(:show_lightbox, false)
+     |> assign(:lightbox_photo, nil)}
+  end
+
+  @impl true
+  def handle_event("next_photo", _params, socket) do
+    navigate_photo(socket, 1)
+  end
+
+  @impl true
+  def handle_event("prev_photo", _params, socket) do
+    navigate_photo(socket, -1)
+  end
+
+  @impl true
+  def handle_event("copy_link", _params, socket) do
+    {:noreply, put_flash(socket, :info, "Link copied to clipboard!")}
+  end
+
+  @impl true
+  def handle_info(:photos_updated, socket) do
+    photos = Albums.list_photos(socket.assigns.album.id)
+    uploaders = Albums.list_uploaders(socket.assigns.album.id)
+    {:noreply, assign(socket, photos: photos, uploaders: uploaders)}
+  end
+
+  # ===========================================================================
+  # Private Helpers
+  # ===========================================================================
+
+  @spec process_upload(Album.t(), map() | nil, String.t(), map()) :: {:ok, Photo.t()} | {:error, term()}
+  defp process_upload(album, uploader, path, entry) do
+    uuid = Ecto.UUID.generate()
+    extension = ContentType.extension(entry.client_type)
+
+    with {:ok, %{size: file_size}} <- Storage.save_original(album.id, uuid, extension, path),
+         :ok <- generate_thumbnail(album.id, uuid, path),
+         {:ok, dimensions} <- Thumbnail.get_dimensions(path),
+         {:ok, exif} <- Thumbnail.get_exif_data(path) do
+      photo_attrs = %{
+        uuid: uuid,
+        original_filename: entry.client_name,
+        content_type: entry.client_type,
+        file_size: file_size,
+        width: dimensions.width,
+        height: dimensions.height,
+        taken_at: exif[:taken_at],
+        album_id: album.id,
+        uploader_id: uploader && uploader.id
+      }
+
+      case Albums.create_photo(photo_attrs) do
+        {:ok, photo} ->
+          {:ok, photo}
+
+        {:error, changeset} ->
+          Logger.error("Failed to create photo record: #{inspect(changeset.errors)}")
+          {:error, :database_error}
+      end
+    else
+      {:error, reason} = error ->
+        Logger.error("Failed to process upload #{entry.client_name}: #{inspect(reason)}")
+        error
+    end
+  end
+
+  @spec generate_thumbnail(integer(), String.t(), String.t()) :: :ok
+  defp generate_thumbnail(album_id, uuid, path) do
+    case Thumbnail.generate(path) do
+      {:ok, thumb_binary} ->
+        case Storage.save_thumbnail(album_id, uuid, thumb_binary) do
+          {:ok, _path} -> :ok
+          {:error, reason} ->
+            Logger.warning("Failed to save thumbnail: #{inspect(reason)}")
+            :ok  # Continue without thumbnail
+        end
+
+      {:error, reason} ->
+        Logger.warning("Failed to generate thumbnail: #{inspect(reason)}")
+        :ok  # Continue without thumbnail
+    end
+  end
+
+  @spec build_upload_flash_message(non_neg_integer(), non_neg_integer()) :: String.t()
+  defp build_upload_flash_message(success_count, 0) do
+    "#{success_count} photo(s) uploaded successfully!"
+  end
+
+  defp build_upload_flash_message(success_count, failure_count) do
+    "#{success_count} photo(s) uploaded. #{failure_count} failed."
+  end
+
+  @spec navigate_photo(Phoenix.LiveView.Socket.t(), integer()) :: {:noreply, Phoenix.LiveView.Socket.t()}
+  defp navigate_photo(socket, direction) do
+    photos = socket.assigns.photos
+    current = socket.assigns.lightbox_photo
+    current_index = Enum.find_index(photos, &(&1.uuid == current.uuid))
+    new_index = rem(current_index + direction + length(photos), length(photos))
+    new_photo = Enum.at(photos, new_index)
+    {:noreply, assign(socket, :lightbox_photo, new_photo)}
+  end
+
+  @spec upload_error_to_string(atom()) :: String.t()
+  defp upload_error_to_string(:too_large), do: "File too large (max 50MB)"
+  defp upload_error_to_string(:not_accepted), do: "Invalid file type"
+  defp upload_error_to_string(:too_many_files), do: "Too many files"
+  defp upload_error_to_string(:external_client_failure), do: "Upload failed"
+  defp upload_error_to_string(_), do: "Upload error - try again"
+
+  @spec format_file_size(non_neg_integer()) :: String.t()
+  defp format_file_size(bytes) when bytes < 1024, do: "#{bytes} B"
+  defp format_file_size(bytes) when bytes < 1_048_576, do: "#{Float.round(bytes / 1024, 1)} KB"
+  defp format_file_size(bytes), do: "#{Float.round(bytes / 1_048_576, 1)} MB"
+
+  @spec total_size([Photo.t()]) :: String.t()
+  defp total_size(photos) do
+    photos
+    |> Enum.map(& &1.file_size)
+    |> Enum.sum()
+    |> format_file_size()
+  end
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <div id="album-container" phx-hook="CacheUploaderName" class="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
+      <!-- Flash Messages -->
+      <%= if info = Phoenix.Flash.get(@flash, :info) do %>
+        <div
+          id="album-flash-info"
+          class="fixed top-4 right-4 z-50 max-w-sm p-4 rounded-xl bg-emerald-500/90 backdrop-blur-sm text-white shadow-lg"
+          phx-click="lv:clear-flash"
+          phx-value-key="info"
+        >
+          <div class="flex items-start gap-3">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+            </svg>
+            <div class="flex-1">
+              <p class="font-semibold">Success!</p>
+              <p class="text-sm text-emerald-100"><%= info %></p>
+            </div>
+            <button type="button" class="text-emerald-200 hover:text-white">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      <% end %>
+
+      <%= if error = Phoenix.Flash.get(@flash, :error) do %>
+        <div
+          id="album-flash-error"
+          class="fixed top-4 right-4 z-50 max-w-sm p-4 rounded-xl bg-red-500/90 backdrop-blur-sm text-white shadow-lg"
+          phx-click="lv:clear-flash"
+          phx-value-key="error"
+        >
+          <div class="flex items-start gap-3">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+            <div class="flex-1">
+              <p class="font-semibold">Error!</p>
+              <p class="text-sm text-red-100"><%= error %></p>
+            </div>
+            <button type="button" class="text-red-200 hover:text-white">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      <% end %>
+
+      <!-- Header -->
+      <header class="sticky top-0 z-40 backdrop-blur-xl bg-slate-900/80 border-b border-white/10">
+        <div class="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
+          <a href="/" class="flex items-center gap-2 text-white hover:text-purple-400 transition-colors">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+            </svg>
+            <span class="font-semibold">PhotoShare</span>
+          </a>
+
+          <div class="flex items-center gap-3">
+            <!-- Copy Link Button -->
+            <button
+              phx-click="copy_link"
+              phx-hook="CopyToClipboard"
+              id="copy-link-btn"
+              data-clipboard-text={url(~p"/album/#{@album.slug}")}
+              class="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
+              title="Copy link"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244" />
+              </svg>
+            </button>
+
+            <!-- Stats -->
+            <div class="hidden sm:flex items-center gap-4 text-sm text-slate-400">
+              <span><%= length(@photos) %> photos</span>
+              <span><%= total_size(@photos) %></span>
+            </div>
+
+            <!-- Burger Menu -->
+            <.burger_menu />
+          </div>
+        </div>
+      </header>
+
+      <main class="max-w-7xl mx-auto px-4 py-8">
+        <!-- Uploaders Legend -->
+        <%= if length(@uploaders) > 0 do %>
+          <div class="mb-6 flex flex-wrap gap-2">
+            <%= for uploader <- @uploaders do %>
+              <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 backdrop-blur">
+                <div class="w-3 h-3 rounded-full" style={"background-color: #{uploader.color}"}></div>
+                <span class="text-sm text-slate-300"><%= uploader.name %></span>
+              </div>
+            <% end %>
+          </div>
+        <% end %>
+
+        <!-- Photo Gallery -->
+        <%= if length(@photos) == 0 do %>
+          <div class="flex flex-col items-center justify-center py-20 text-center">
+            <div class="w-24 h-24 mb-6 rounded-2xl bg-white/5 flex items-center justify-center">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-12 h-12 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+              </svg>
+            </div>
+            <h2 class="text-xl font-semibold text-white mb-2">No photos yet</h2>
+            <p class="text-slate-400 mb-6">Be the first to add photos to this album!</p>
+            <button
+              phx-click="open_upload_modal"
+              class="px-6 py-3 bg-gradient-to-r from-purple-500 to-pink-500 text-white font-semibold rounded-xl shadow-lg shadow-purple-500/25 hover:shadow-purple-500/40 hover:scale-[1.02] active:scale-[0.98] transition-all"
+            >
+              Upload Photos
+            </button>
+          </div>
+        <% else %>
+          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+            <%= for photo <- @photos do %>
+              <div
+                phx-click="open_lightbox"
+                phx-value-uuid={photo.uuid}
+                class="group relative aspect-square rounded-xl overflow-hidden cursor-pointer bg-white/5 hover:ring-2 hover:ring-purple-500 transition-all"
+                style={if photo.uploader, do: "box-shadow: inset 0 0 0 3px #{photo.uploader.color}", else: ""}
+              >
+                <img
+                  src={~p"/photos/#{photo.uuid}/thumb"}
+                  alt={photo.original_filename}
+                  class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  loading="lazy"
+                />
+                <%= if photo.uploader do %>
+                  <div class="absolute bottom-0 left-0 right-0 p-2 bg-gradient-to-t from-black/80 to-transparent opacity-0 group-hover:opacity-100 transition-opacity">
+                    <span class="text-xs text-white font-medium"><%= photo.uploader.name %></span>
+                  </div>
+                <% end %>
+              </div>
+            <% end %>
+          </div>
+        <% end %>
+      </main>
+
+      <!-- Floating Action Buttons -->
+      <div class="fixed bottom-6 right-6 flex flex-col gap-3">
+        <%= if length(@photos) > 0 do %>
+          <button
+            phx-click="open_download_modal"
+            class="w-14 h-14 rounded-full bg-white/10 backdrop-blur-xl border border-white/20 text-white shadow-xl hover:bg-white/20 transition-all flex items-center justify-center"
+            title="Download"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+            </svg>
+          </button>
+        <% end %>
+        <button
+          phx-click="open_upload_modal"
+          class="w-14 h-14 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-xl shadow-purple-500/25 hover:shadow-purple-500/40 hover:scale-110 transition-all flex items-center justify-center"
+          title="Upload"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Quality Reminder Modal -->
+      <%= if @show_quality_reminder do %>
+        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div class="w-full max-w-md bg-slate-800 rounded-2xl shadow-2xl border border-white/10 overflow-hidden">
+            <div class="p-6">
+              <div class="flex items-center gap-3 mb-4">
+                <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center">
+                  <span class="text-2xl">📸</span>
+                </div>
+                <h3 class="text-xl font-semibold text-white">Upload Best Quality</h3>
+              </div>
+
+              <div class="space-y-3 mb-6">
+                <div class="flex items-start gap-3 text-slate-300">
+                  <span class="text-green-400">✓</span>
+                  <span>Upload original/high quality photos</span>
+                </div>
+                <div class="flex items-start gap-3 text-slate-300">
+                  <span class="text-green-400">✓</span>
+                  <span>Keep "Include Location" enabled if sharing location is okay</span>
+                </div>
+                <div class="flex items-start gap-3 text-slate-300">
+                  <span class="text-green-400">✓</span>
+                  <span>Don't compress photos before uploading</span>
+                </div>
+              </div>
+
+              <form phx-submit="confirm_quality_reminder" phx-change="update_uploader_name" class="space-y-4">
+                <div>
+                  <label for="uploader_name" class="block text-sm font-medium text-slate-300 mb-2">
+                    Your name <span class="text-slate-500">(optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    id="uploader_name"
+                    name="uploader_name"
+                    value={@uploader_name}
+                    placeholder="e.g., John"
+                    class="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  />
+                </div>
+
+                <%= if String.trim(@uploader_name) != "" do %>
+                  <label class="flex items-center gap-3 cursor-pointer group">
+                    <input
+                      type="checkbox"
+                      name="remember_me"
+                      value="true"
+                      class="w-4 h-4 rounded border-white/20 bg-white/5 text-purple-500 focus:ring-purple-500 focus:ring-offset-0"
+                    />
+                    <span class="text-sm text-slate-400 group-hover:text-slate-300 transition-colors">
+                      I understand, don't show this again
+                    </span>
+                  </label>
+                <% end %>
+
+                <div class="flex gap-3">
+                  <button
+                    type="button"
+                    phx-click="close_upload_modal"
+                    class="flex-1 py-3 px-4 bg-white/10 text-white font-medium rounded-xl hover:bg-white/20 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    class="flex-1 py-3 px-4 bg-gradient-to-r from-purple-500 to-pink-500 text-white font-semibold rounded-xl hover:shadow-lg transition-all"
+                  >
+                    Continue
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      <% end %>
+
+      <!-- Upload Modal -->
+      <%= if @show_upload_modal do %>
+        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div class="w-full max-w-lg bg-slate-800 rounded-2xl shadow-2xl border border-white/10 overflow-hidden">
+            <div class="p-6">
+              <div class="flex items-center justify-between mb-6">
+                <h3 class="text-xl font-semibold text-white">Upload Photos</h3>
+                <button phx-click="close_upload_modal" class="text-slate-400 hover:text-white">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+
+              <form phx-submit="save_photos" phx-change="validate">
+                <div
+                  phx-drop-target={@uploads.photos.ref}
+                  class="relative border-2 border-dashed border-white/20 rounded-xl p-8 text-center hover:border-purple-500 transition-colors"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-12 h-12 mx-auto mb-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+                  </svg>
+                  <p class="text-slate-400 mb-4">Drag & drop photos here or</p>
+                  <div class="relative inline-block">
+                    <.live_file_input upload={@uploads.photos} class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
+                    <span class="inline-block px-6 py-3 bg-white/10 text-white font-medium rounded-xl hover:bg-white/20 transition-colors">
+                      Browse Files
+                    </span>
+                  </div>
+                  <p class="text-xs text-slate-500 mt-4">JPEG, PNG, GIF, WebP, HEIC • Max 50MB per file</p>
+                </div>
+
+                <!-- Upload entries -->
+                <%= if length(@uploads.photos.entries) > 0 do %>
+                  <% valid_entries = Enum.filter(@uploads.photos.entries, & &1.valid?) %>
+                  <div class="mt-4 space-y-2 max-h-48 overflow-y-auto">
+                    <%= for entry <- @uploads.photos.entries do %>
+                      <% entry_errors = upload_errors(@uploads.photos, entry) %>
+                      <div class={"flex items-center gap-3 p-2 rounded-lg #{if entry.valid?, do: "bg-white/5", else: "bg-red-500/20 border border-red-500/30"}"}>
+                        <div class="w-10 h-10 rounded bg-white/10 flex items-center justify-center overflow-hidden">
+                          <%= if entry.valid? do %>
+                            <.live_img_preview entry={entry} class="w-full h-full object-cover" />
+                          <% else %>
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                            </svg>
+                          <% end %>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                          <p class="text-sm text-white truncate"><%= entry.client_name %></p>
+                          <%= if entry.valid? do %>
+                            <div class="w-full h-1 bg-white/10 rounded-full mt-1 overflow-hidden">
+                              <div class="h-full bg-purple-500 transition-all" style={"width: #{entry.progress}%"}></div>
+                            </div>
+                          <% else %>
+                            <p class="text-xs text-red-400 mt-1">
+                              <%= for error <- entry_errors do %>
+                                <%= upload_error_to_string(error) %>
+                              <% end %>
+                              <%= if Enum.empty?(entry_errors), do: "Invalid file" %>
+                            </p>
+                          <% end %>
+                        </div>
+                        <button
+                          type="button"
+                          phx-click="cancel-upload"
+                          phx-value-ref={entry.ref}
+                          class="text-slate-400 hover:text-red-400"
+                        >
+                          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                          </svg>
+                        </button>
+                      </div>
+                    <% end %>
+                  </div>
+
+                  <%= if length(valid_entries) > 0 do %>
+                    <button
+                      type="submit"
+                      class="w-full mt-4 py-3 px-4 bg-gradient-to-r from-purple-500 to-pink-500 text-white font-semibold rounded-xl hover:shadow-lg transition-all"
+                    >
+                      Upload <%= length(valid_entries) %> Photo(s)
+                    </button>
+                  <% else %>
+                    <p class="mt-4 text-sm text-red-400 text-center">Remove entries with errors to continue</p>
+                  <% end %>
+                <% end %>
+              </form>
+            </div>
+          </div>
+        </div>
+      <% end %>
+
+      <!-- Download Modal -->
+      <%= if @show_download_modal do %>
+        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div class="w-full max-w-md bg-slate-800 rounded-2xl shadow-2xl border border-white/10 overflow-hidden">
+            <div class="p-6">
+              <div class="flex items-center justify-between mb-6">
+                <h3 class="text-xl font-semibold text-white">Download Photos</h3>
+                <button phx-click="close_download_modal" class="text-slate-400 hover:text-white">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+
+              <div class="space-y-3">
+                <a
+                  href={~p"/album/#{@album.slug}/download?filter=all"}
+                  class="flex items-center gap-4 p-4 rounded-xl bg-white/5 hover:bg-white/10 transition-colors"
+                >
+                  <div class="w-10 h-10 rounded-lg bg-purple-500/20 flex items-center justify-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-purple-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                    </svg>
+                  </div>
+                  <div class="flex-1">
+                    <div class="text-white font-medium">All photos</div>
+                    <div class="text-sm text-slate-400"><%= length(@photos) %> photos • <%= total_size(@photos) %></div>
+                  </div>
+                </a>
+
+                <%= if @current_uploader_id do %>
+                  <a
+                    href={~p"/album/#{@album.slug}/download?filter=others&uploader_id=#{@current_uploader_id}"}
+                    class="flex items-center gap-4 p-4 rounded-xl bg-white/5 hover:bg-white/10 transition-colors"
+                  >
+                    <div class="w-10 h-10 rounded-lg bg-cyan-500/20 flex items-center justify-center">
+                      <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" />
+                      </svg>
+                    </div>
+                    <div class="flex-1">
+                      <div class="text-white font-medium">Others' photos only</div>
+                      <div class="text-sm text-slate-400">Excludes your uploads</div>
+                    </div>
+                  </a>
+
+                  <a
+                    href={~p"/album/#{@album.slug}/download?filter=mine&uploader_id=#{@current_uploader_id}"}
+                    class="flex items-center gap-4 p-4 rounded-xl bg-white/5 hover:bg-white/10 transition-colors"
+                  >
+                    <div class="w-10 h-10 rounded-lg bg-pink-500/20 flex items-center justify-center">
+                      <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-pink-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
+                      </svg>
+                    </div>
+                    <div class="flex-1">
+                      <div class="text-white font-medium">My photos only</div>
+                      <div class="text-sm text-slate-400">Only your uploads</div>
+                    </div>
+                  </a>
+                <% end %>
+              </div>
+
+              <!-- iOS Instructions -->
+              <div class="mt-6 p-4 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                <div class="flex items-start gap-3">
+                  <span class="text-xl">📱</span>
+                  <div class="text-sm text-amber-200">
+                    <p class="font-medium mb-1">iPhone users:</p>
+                    <p class="text-amber-300/80">After downloading, open the Files app → Downloads → tap the ZIP → select photos → Share → Save Images</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      <% end %>
+
+      <!-- Lightbox -->
+      <%= if @show_lightbox && @lightbox_photo do %>
+        <div
+          class="fixed inset-0 z-50 bg-black/95 flex items-center justify-center"
+          phx-window-keydown="close_lightbox"
+          phx-key="Escape"
+        >
+          <!-- Close button -->
+          <button
+            phx-click="close_lightbox"
+            class="absolute top-4 right-4 z-10 p-2 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+
+          <!-- Navigation buttons -->
+          <%= if length(@photos) > 1 do %>
+            <button
+              phx-click="prev_photo"
+              class="absolute left-4 top-1/2 -translate-y-1/2 p-3 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+            <button
+              phx-click="next_photo"
+              class="absolute right-4 top-1/2 -translate-y-1/2 p-3 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+          <% end %>
+
+          <!-- Photo -->
+          <img
+            src={~p"/photos/#{@lightbox_photo.uuid}"}
+            alt={@lightbox_photo.original_filename}
+            class="max-w-full max-h-full object-contain"
+          />
+
+          <!-- Photo info -->
+          <div class="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/80 to-transparent">
+            <div class="max-w-7xl mx-auto flex items-center justify-between">
+              <div>
+                <%= if @lightbox_photo.uploader do %>
+                  <div class="flex items-center gap-2 mb-1">
+                    <div class="w-3 h-3 rounded-full" style={"background-color: #{@lightbox_photo.uploader.color}"}></div>
+                    <span class="text-white font-medium"><%= @lightbox_photo.uploader.name %></span>
+                  </div>
+                <% end %>
+                <p class="text-sm text-slate-400"><%= @lightbox_photo.original_filename %></p>
+              </div>
+              <a
+                href={~p"/photos/#{@lightbox_photo.uuid}?download=true"}
+                class="px-4 py-2 bg-white/10 text-white rounded-lg hover:bg-white/20 transition-colors flex items-center gap-2"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                Download
+              </a>
+            </div>
+          </div>
+        </div>
+      <% end %>
+    </div>
+    """
+  end
+end

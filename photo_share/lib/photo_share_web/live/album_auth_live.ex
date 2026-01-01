@@ -1,0 +1,111 @@
+defmodule PhotoShareWeb.AlbumAuthLive do
+  @moduledoc """
+  LiveView for authenticating access to a password-protected album.
+  """
+
+  use PhotoShareWeb, :live_view
+
+  alias PhotoShare.Albums
+  alias PhotoShare.Albums.Album
+
+  @impl true
+  def mount(%{"slug" => slug}, _session, socket) do
+    with {:ok, album} <- fetch_album(slug),
+         true <- Album.password_protected?(album) do
+      {:ok,
+       socket
+       |> assign(:page_title, "Enter Password")
+       |> assign(:album, album)
+       |> assign(:password, "")
+       |> assign(:error, nil)}
+    else
+      {:error, :not_found} ->
+        {:ok,
+         socket
+         |> put_flash(:error, "Album not found")
+         |> push_navigate(to: ~p"/")}
+
+      false ->
+        # Album is not password protected, redirect to album
+        album = Albums.get_album_by_slug(slug)
+        {:ok, push_navigate(socket, to: ~p"/album/#{album.slug}")}
+    end
+  end
+
+  @spec fetch_album(String.t()) :: {:ok, Album.t()} | {:error, :not_found}
+  defp fetch_album(slug) do
+    case Albums.get_album_by_slug(slug) do
+      nil -> {:error, :not_found}
+      album -> {:ok, album}
+    end
+  end
+
+  @impl true
+  def handle_event("verify_password", %{"password" => password}, socket) do
+    album = socket.assigns.album
+
+    if Album.verify_password(album, password) do
+      # Store authentication in session
+      {:noreply,
+       socket
+       |> push_event("store_auth", %{slug: album.slug})
+       |> push_navigate(to: ~p"/album/#{album.slug}")}
+    else
+      {:noreply, assign(socket, :error, "Incorrect password")}
+    end
+  end
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <div class="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-4">
+      <div class="w-full max-w-md">
+        <div class="text-center mb-8">
+          <div class="inline-flex items-center justify-center w-16 h-16 mb-4 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-500 shadow-2xl shadow-purple-500/25">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
+            </svg>
+          </div>
+          <h1 class="text-2xl font-bold text-white mb-2">Protected Album</h1>
+          <p class="text-slate-400">Enter the password to view this album</p>
+        </div>
+
+        <div class="backdrop-blur-xl bg-white/10 rounded-3xl p-8 shadow-2xl border border-white/10">
+          <form phx-submit="verify_password" class="space-y-6">
+            <div>
+              <label for="password" class="block text-sm font-medium text-slate-300 mb-2">
+                Password
+              </label>
+              <input
+                type="password"
+                id="password"
+                name="password"
+                value={@password}
+                placeholder="Enter album password"
+                autofocus
+                class={"w-full px-4 py-3 bg-white/5 border rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all #{if @error, do: "border-red-500", else: "border-white/10"}"}
+              />
+              <%= if @error do %>
+                <p class="mt-2 text-sm text-red-400"><%= @error %></p>
+              <% end %>
+            </div>
+
+            <button
+              type="submit"
+              class="w-full py-4 px-6 bg-gradient-to-r from-purple-500 to-pink-500 text-white font-semibold rounded-xl shadow-lg shadow-purple-500/25 hover:shadow-purple-500/40 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
+            >
+              Unlock Album
+            </button>
+          </form>
+        </div>
+
+        <div class="text-center mt-6">
+          <a href="/" class="text-slate-400 hover:text-white transition-colors">
+            ← Back to home
+          </a>
+        </div>
+      </div>
+    </div>
+    """
+  end
+end

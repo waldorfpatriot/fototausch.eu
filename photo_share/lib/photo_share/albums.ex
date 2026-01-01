@@ -1,0 +1,246 @@
+defmodule PhotoShare.Albums do
+  @moduledoc """
+  The Albums context - handles all album, uploader, and photo operations.
+  """
+
+  import Ecto.Query, warn: false
+
+  alias PhotoShare.Repo
+  alias PhotoShare.Albums.{Album, Uploader, Photo}
+  alias PhotoShare.Media.Storage
+
+  # ============================================================================
+  # Albums
+  # ============================================================================
+
+  @doc """
+  Lists all albums with preloaded associations.
+  """
+  @spec list_albums() :: [Album.t()]
+  def list_albums do
+    Album
+    |> order_by([a], desc: a.inserted_at)
+    |> Repo.all()
+    |> Repo.preload([:photos, :uploaders])
+  end
+
+  @doc """
+  Lists all albums with stats (photo count, total size).
+  """
+  @spec list_albums_with_stats() :: [%{album: Album.t(), photo_count: integer(), total_size: integer()}]
+  def list_albums_with_stats do
+    Album
+    |> order_by([a], desc: a.inserted_at)
+    |> Repo.all()
+    |> Enum.map(fn album ->
+      photo_count = count_photos(album.id)
+      total_size = total_file_size(album.id)
+      %{album: album, photo_count: photo_count, total_size: total_size}
+    end)
+  end
+
+  @doc """
+  Gets the total storage used by all albums.
+  """
+  @spec total_storage_used() :: non_neg_integer()
+  def total_storage_used do
+    (Photo |> Repo.aggregate(:sum, :file_size)) || 0
+  end
+
+  @doc """
+  Creates a new album with a generated slug.
+  """
+  @spec create_album(map()) :: {:ok, Album.t()} | {:error, Ecto.Changeset.t()}
+  def create_album(attrs \\ %{}) do
+    slug = generate_slug()
+
+    %Album{}
+    |> Album.changeset(Map.put(attrs, :slug, slug))
+    |> Repo.insert()
+  end
+
+  @doc """
+  Deletes an album and all its associated data (photos, uploaders, files).
+  """
+  @spec delete_album(Album.t()) :: {:ok, Album.t()} | {:error, term()}
+  def delete_album(%Album{} = album) do
+    # Delete files from storage
+    Storage.delete_album_files(album.id)
+
+    # Delete album (cascade will delete photos and uploaders)
+    Repo.delete(album)
+  end
+
+  @doc """
+  Gets an album by ID.
+  """
+  @spec get_album(integer()) :: Album.t() | nil
+  def get_album(id) do
+    Repo.get(Album, id)
+  end
+
+  @doc """
+  Gets an album by slug.
+  """
+  @spec get_album_by_slug(String.t()) :: Album.t() | nil
+  def get_album_by_slug(slug) do
+    Repo.get_by(Album, slug: slug)
+  end
+
+  @doc """
+  Gets an album by slug with photos and uploaders preloaded.
+  Raises if not found.
+  """
+  @spec get_album_by_slug!(String.t()) :: Album.t()
+  def get_album_by_slug!(slug) do
+    Album
+    |> Repo.get_by!(slug: slug)
+    |> Repo.preload([:uploaders, photos: :uploader])
+  end
+
+  @doc """
+  Generates a unique URL-friendly slug.
+  """
+  @spec generate_slug() :: String.t()
+  def generate_slug do
+    # Generate a memorable slug like "sunset-beach-4f7a"
+    adjectives = ~w(happy sunny bright calm cool fresh golden silver crystal velvet)
+    nouns = ~w(sunset beach forest mountain river garden meadow valley ocean breeze)
+
+    adjective = Enum.random(adjectives)
+    noun = Enum.random(nouns)
+    suffix = :crypto.strong_rand_bytes(2) |> Base.encode16(case: :lower)
+
+    "#{adjective}-#{noun}-#{suffix}"
+  end
+
+  # ============================================================================
+  # Uploaders
+  # ============================================================================
+
+  @doc """
+  Gets or creates an uploader for the given album and name.
+  Returns {:ok, uploader} or {:ok, nil} if name is empty.
+  """
+  @spec get_or_create_uploader(integer(), String.t() | nil) :: {:ok, Uploader.t() | nil} | {:error, Ecto.Changeset.t()}
+  def get_or_create_uploader(album_id, name) when is_binary(name) and name != "" do
+    name = String.trim(name)
+
+    case Repo.get_by(Uploader, album_id: album_id, name: name) do
+      nil ->
+        %Uploader{}
+        |> Uploader.changeset(%{album_id: album_id, name: name})
+        |> Repo.insert()
+
+      uploader ->
+        {:ok, uploader}
+    end
+  end
+
+  def get_or_create_uploader(_album_id, _name), do: {:ok, nil}
+
+  @doc """
+  Lists all uploaders for an album.
+  """
+  @spec list_uploaders(integer()) :: [Uploader.t()]
+  def list_uploaders(album_id) do
+    Uploader
+    |> where([u], u.album_id == ^album_id)
+    |> order_by([u], asc: u.inserted_at)
+    |> Repo.all()
+  end
+
+  # ============================================================================
+  # Photos
+  # ============================================================================
+
+  @doc """
+  Creates a photo record.
+  """
+  @spec create_photo(map()) :: {:ok, Photo.t()} | {:error, Ecto.Changeset.t()}
+  def create_photo(attrs) do
+    %Photo{}
+    |> Photo.changeset(attrs)
+    |> Repo.insert()
+  end
+
+  @doc """
+  Gets a photo by UUID.
+  """
+  @spec get_photo_by_uuid(String.t()) :: Photo.t() | nil
+  def get_photo_by_uuid(uuid) do
+    Photo
+    |> Repo.get_by(uuid: uuid)
+    |> Repo.preload(:uploader)
+  end
+
+  @doc """
+  Lists all photos for an album.
+  """
+  @spec list_photos(integer()) :: [Photo.t()]
+  def list_photos(album_id) do
+    Photo
+    |> where([p], p.album_id == ^album_id)
+    |> order_by([p], asc: p.inserted_at)
+    |> preload(:uploader)
+    |> Repo.all()
+  end
+
+  @doc """
+  Lists photos for an album, optionally filtering by uploader.
+
+  ## Options
+
+    * `:exclude_uploader_id` - Excludes photos from this uploader
+    * `:only_uploader_id` - Only includes photos from this uploader
+  """
+  @spec list_photos(integer(), keyword()) :: [Photo.t()]
+  def list_photos(album_id, exclude_uploader_id: uploader_id) when not is_nil(uploader_id) do
+    Photo
+    |> where([p], p.album_id == ^album_id and p.uploader_id != ^uploader_id)
+    |> order_by([p], asc: p.inserted_at)
+    |> preload(:uploader)
+    |> Repo.all()
+  end
+
+  def list_photos(album_id, only_uploader_id: uploader_id) when not is_nil(uploader_id) do
+    Photo
+    |> where([p], p.album_id == ^album_id and p.uploader_id == ^uploader_id)
+    |> order_by([p], asc: p.inserted_at)
+    |> preload(:uploader)
+    |> Repo.all()
+  end
+
+  def list_photos(album_id, _opts), do: list_photos(album_id)
+
+  @doc """
+  Counts photos in an album.
+  """
+  @spec count_photos(integer()) :: non_neg_integer()
+  def count_photos(album_id) do
+    Photo
+    |> where([p], p.album_id == ^album_id)
+    |> Repo.aggregate(:count)
+  end
+
+  @doc """
+  Calculates total file size of photos in an album.
+  """
+  @spec total_file_size(integer()) :: non_neg_integer()
+  def total_file_size(album_id) do
+    result =
+      Photo
+      |> where([p], p.album_id == ^album_id)
+      |> Repo.aggregate(:sum, :file_size)
+
+    result || 0
+  end
+
+  @doc """
+  Deletes a photo.
+  """
+  @spec delete_photo(Photo.t()) :: {:ok, Photo.t()} | {:error, Ecto.Changeset.t()}
+  def delete_photo(%Photo{} = photo) do
+    Repo.delete(photo)
+  end
+end
