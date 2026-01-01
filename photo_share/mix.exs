@@ -19,7 +19,7 @@ defmodule PhotoShare.MixProject do
   def application do
     [
       mod: {PhotoShare.Application, []},
-      extra_applications: [:logger, :runtime_tools]
+      extra_applications: [:logger, :runtime_tools, :ssh]
     ]
   end
 
@@ -62,7 +62,10 @@ defmodule PhotoShare.MixProject do
       {:image, "~> 0.54"},           # Image processing (libvips wrapper)
       {:slugify, "~> 1.3"},          # URL-friendly slugs
       {:argon2_elixir, "~> 4.0"},    # Password hashing
-      {:zstream, "~> 0.6"}           # Streaming ZIP creation
+      {:zstream, "~> 0.6"},          # Streaming ZIP creation
+      # Storage Box integration
+      {:oban, "~> 2.17"},            # Background job processing
+      {:poolboy, "~> 1.5"}           # Connection pooling for SFTP
     ]
   end
 

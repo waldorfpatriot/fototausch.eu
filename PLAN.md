@@ -313,16 +313,21 @@ scope "/", PhotoShareWeb do
   pipe_through :browser
 
   live "/", HomeLive                        # Create new album
+  live "/admin", AdminLive                  # Admin panel (REQUIRES AUTH)
+  live "/admin/login", AdminLoginLive       # Admin login page
   live "/album/:slug", AlbumLive            # Main album view
   live "/album/:slug/auth", AlbumAuthLive   # Password entry
   
-  # API-like routes for file operations
-  post "/album/:slug/upload", UploadController, :create
-  get "/album/:slug/photos/:uuid", PhotoController, :show
-  get "/album/:slug/photos/:uuid/thumb", PhotoController, :thumbnail
-  get "/album/:slug/download", DownloadController, :create
+  # Photo serving routes - MUST verify album password if protected
+  get "/photos/:uuid", PhotoController, :show
+  get "/photos/:uuid/thumb", PhotoController, :thumbnail
+  get "/album/:slug/download", DownloadController, :download
 end
 ```
+
+> ⚠️ **Security Note**: Photo routes use UUID-based access. For password-protected albums,
+> the PhotoController and DownloadController MUST verify the user has authenticated
+> to the album via session before serving files.
 
 ### LiveView Pages
 
@@ -490,7 +495,20 @@ This opens the iOS share sheet where users can "Save Image"
 - [x] Burger menu navigation
 
 ### Phase 4: Production Ready (Week 5)
+
+#### 🔴 Critical Security (Must fix before deployment)
+- [ ] **Admin authentication** - Protect `/admin` route with password
+- [ ] **Photo/Download auth bypass** - Verify album password in controllers
+- [ ] **Secrets management** - Move all secrets to environment variables
+- [ ] **Force HTTPS** - Enable `force_ssl` in production config
+
+#### 🟠 High Priority Security
 - [ ] Rate limiting (Hammer or PlugAttack)
+- [ ] Security headers (CSP, X-Frame-Options, etc.)
+- [ ] Database SSL in production
+- [ ] Session security improvements
+
+#### Infrastructure
 - [x] File size limits (50MB enforced)
 - [ ] Storage cleanup (expired albums via Oban)
 - [x] Error handling with logging
@@ -508,25 +526,78 @@ This opens the iOS share sheet where users can "Save Image"
 
 ## Security Considerations
 
-1. **Password Protection**
-   - Argon2 hashing for album passwords
-   - Rate limiting on password attempts
-   - Session-based authentication (not URL params)
+### 1. Admin Authentication 🔴 CRITICAL
+- [ ] Admin page (`/admin`) MUST require authentication
+- [ ] Use environment variable `ADMIN_PASSWORD` for password
+- [ ] Create `/admin/login` page for authentication
+- [ ] Store admin auth in server-side session only
+- [ ] Rate limit admin login attempts (5 per minute)
 
-2. **File Upload Security**
-   - Validate MIME types server-side
-   - Limit file sizes (50MB per photo, 500MB per upload batch)
-   - Sanitize filenames
-   - Store outside web root
+### 2. Album Password Protection
+- [x] Argon2 hashing for album passwords
+- [ ] Rate limiting on password attempts (10 per minute per IP)
+- [x] Session-based authentication (not URL params)
+- [ ] **Photo/Download routes MUST verify album auth** - currently bypassed!
+  - PhotoController must check if album is password-protected
+  - DownloadController must check if album is password-protected
+  - Verify `authenticated_albums` in session before serving files
 
-3. **Privacy**
-   - No user accounts = no tracking
-   - Optional expiration for auto-deletion
-   - No analytics/third-party scripts
+### 3. File Upload Security
+- [x] Validate MIME types server-side
+- [x] Limit file sizes (50MB per photo)
+- [x] Sanitize filenames (remove special chars, limit length)
+- [x] Store outside web root (in `priv/static/uploads`)
+- [ ] Validate file content matches claimed MIME type
 
-4. **Rate Limiting**
-   - Max 100 uploads per album per hour
-   - Max 10 album creations per IP per hour
+### 4. Privacy
+- [x] No user accounts = no tracking
+- [x] Optional expiration for auto-deletion
+- [x] No analytics/third-party scripts
+
+### 5. Rate Limiting 🟠 HIGH PRIORITY
+- [ ] Max 100 uploads per album per hour
+- [ ] Max 10 album creations per IP per hour
+- [ ] Max 10 password attempts per album per minute
+- [ ] Max 5 admin login attempts per minute
+- **Implementation**: Use `hammer` library with Plug middleware
+
+### 6. Secrets Management 🔴 CRITICAL
+- [ ] **NEVER commit secrets to version control**
+- [ ] Use environment variables for ALL secrets:
+  - `SECRET_KEY_BASE` - Phoenix signing key
+  - `LIVE_VIEW_SIGNING_SALT` - LiveView token signing
+  - `SESSION_SIGNING_SALT` - Cookie session signing  
+  - `ADMIN_PASSWORD` - Admin panel access
+  - `DATABASE_URL` - Production database credentials
+  - `STORAGE_BOX_*` - Hetzner credentials (if using password auth)
+- [ ] Generate fresh salts for production: `mix phx.gen.secret`
+- [ ] Remove hardcoded secrets from `config/dev.exs` (use `.env` file)
+
+### 7. HTTPS/TLS 🟠 HIGH PRIORITY
+- [ ] Enable `force_ssl: [hsts: true]` in production
+- [ ] Configure SSL certificates (Let's Encrypt recommended)
+- [ ] Set `secure: true` on session cookies in production
+- [ ] Enable database SSL: `ssl: true` in Repo config
+
+### 8. Security Headers
+- [ ] Add Content-Security-Policy header
+- [ ] Add X-Content-Type-Options: nosniff
+- [ ] Add X-Frame-Options: SAMEORIGIN
+- [ ] Add Referrer-Policy: strict-origin-when-cross-origin
+- [ ] Configure in `put_secure_browser_headers` plug
+
+### 9. Input Validation
+- [x] UUID validation (Ecto.UUID.cast)
+- [ ] Safe integer parsing (handle invalid input gracefully)
+- [ ] Path traversal prevention (validate album_id, uuid patterns)
+- [x] SQL injection prevention (Ecto parameterized queries)
+- [x] XSS prevention (Phoenix HTML escaping by default)
+
+### 10. Session Security
+- [ ] Sync localStorage auth with server-side session properly
+- [ ] Consider removing localStorage for auth (use session-only)
+- [ ] Set appropriate session timeout
+- [ ] Regenerate session ID after authentication
 
 ---
 
@@ -922,9 +993,44 @@ STORAGE_BOX_BASE_PATH=/home                      # default
 - [ ] Add cache cleanup scheduled task
 - [ ] Add monitoring/alerting for sync failures
 
+> ⚠️ **Security Note**: Default Storage Box credentials are committed to `runtime.exs`.
+> Before deployment, ensure `STORAGE_BOX_HOST` and `STORAGE_BOX_USER` are set via
+> environment variables, or remove the defaults from the config file.
+
 ---
 
 ## Changelog / Recent Updates
+
+### 2026-01-01: Security Audit & Pre-Deployment Review
+
+#### Security Vulnerabilities Identified
+
+A comprehensive security audit was performed before public deployment. The following critical issues were identified:
+
+**🔴 Critical Issues:**
+1. **Admin page has no authentication** - `/admin` is publicly accessible
+2. **Photo/Download routes bypass album passwords** - Direct UUID access works even for protected albums
+3. **Hardcoded secrets in source control** - `secret_key_base`, signing salts, Storage Box credentials
+4. **No HTTPS enforcement** - `force_ssl` is commented out
+
+**🟠 High Priority Issues:**
+5. **No rate limiting** - Vulnerable to brute-force and DoS attacks
+6. **Database SSL disabled** - Production database connections are unencrypted
+7. **Session/localStorage mismatch** - Auth flow is inconsistent between client and server
+
+**🟡 Medium Priority Issues:**
+8. **Missing security headers** - No CSP, X-Frame-Options, etc.
+9. **Unsafe integer parsing** - Can crash on invalid input
+10. **No path traversal validation** - album_id/uuid used directly in file paths
+
+#### Plan Updates
+- Updated Security Considerations section with comprehensive checklist
+- Added Pre-Deployment Security Checklist section
+- Updated Phase 4 with security tasks prioritized
+- Fixed Routes section to reflect actual implementation
+- Added security notes for photo serving routes
+
+---
 
 ### 2026-01-01: Admin Sync Status Dashboard
 
@@ -1027,6 +1133,68 @@ photo_share/priv/static/uploads/albums/{album_id}/
 
 - `photo_share/assets/js/app.js`
   - Added `CacheUploaderName` hook for localStorage integration
+
+---
+
+## Pre-Deployment Security Checklist
+
+Before deploying to a public webserver, complete ALL items marked 🔴:
+
+### Environment Variables Required
+
+```bash
+# Generate these values:
+# mix phx.gen.secret           → SECRET_KEY_BASE
+# mix phx.gen.secret 32        → Signing salts
+
+# Required for production
+SECRET_KEY_BASE=<64+ char random string>
+DATABASE_URL=ecto://user:pass@host:5432/photo_share_prod
+PHX_HOST=your-domain.com
+ADMIN_PASSWORD=<strong password, 16+ chars>
+
+# Signing salts (generate new ones, don't reuse dev values)
+LIVE_VIEW_SIGNING_SALT=<32+ char random string>
+SESSION_SIGNING_SALT=<32+ char random string>
+
+# Optional - Storage Box (if not using SSH keys)
+STORAGE_BOX_HOST=uXXXXXX.your-storagebox.de
+STORAGE_BOX_USER=uXXXXXX
+STORAGE_BOX_PASSWORD=<password>
+# OR use SSH key (recommended):
+STORAGE_BOX_KEY_PATH=/path/to/private/key
+```
+
+### Code Changes Required
+
+| Priority | Issue | Status | Files to Change |
+|----------|-------|--------|-----------------|
+| 🔴 Critical | Admin authentication | ❌ | `router.ex`, new `AdminLoginLive`, new `AdminAuthPlug` |
+| 🔴 Critical | Photo auth bypass | ❌ | `photo_controller.ex`, `download_controller.ex` |
+| 🔴 Critical | Remove hardcoded secrets | ❌ | `config/dev.exs`, `config/config.exs`, `endpoint.ex` |
+| 🔴 Critical | Force HTTPS | ❌ | `config/runtime.exs` |
+| 🟠 High | Rate limiting | ❌ | Add `hammer` dep, create plug, update `router.ex` |
+| 🟠 High | Security headers | ❌ | `router.ex` |
+| 🟠 High | Database SSL | ❌ | `config/runtime.exs` |
+| 🟡 Medium | Safe integer parsing | ❌ | `download_controller.ex` |
+| 🟡 Medium | Path validation | ❌ | `storage.ex` |
+
+### Verification Steps
+
+1. **Test admin auth**: Accessing `/admin` without login should redirect to login
+2. **Test photo auth bypass**: Password-protected album photos should require auth
+3. **Check secrets**: `grep -r "secret_key_base\|signing_salt" config/` should show only env vars
+4. **Test HTTPS redirect**: HTTP requests should redirect to HTTPS
+5. **Test rate limiting**: Rapid requests should get 429 response
+6. **Check headers**: Use `curl -I https://your-domain.com` to verify security headers
+
+### Deployment Recommendations
+
+1. **Use a reverse proxy** (nginx, Caddy) for SSL termination
+2. **Set up fail2ban** for additional brute-force protection
+3. **Enable database backups** on your PostgreSQL instance
+4. **Monitor logs** for failed auth attempts and errors
+5. **Set up uptime monitoring** (UptimeRobot, Pingdom, etc.)
 
 ---
 

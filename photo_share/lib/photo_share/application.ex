@@ -14,16 +14,25 @@ defmodule PhotoShare.Application do
       {Phoenix.PubSub, name: PhotoShare.PubSub},
       # Start the Finch HTTP client for sending emails
       {Finch, name: PhotoShare.Finch},
-      # Start a worker by calling: PhotoShare.Worker.start_link(arg)
-      # {PhotoShare.Worker, arg},
+      # Oban for background job processing
+      {Oban, Application.fetch_env!(:photo_share, Oban)},
       # Start to serve requests, typically the last entry
       PhotoShareWeb.Endpoint
-    ]
+    ] ++ maybe_start_sftp_pool()
 
     # See https://hexdocs.pm/elixir/Supervisor.html
     # for other strategies and supported options
     opts = [strategy: :one_for_one, name: PhotoShare.Supervisor]
     Supervisor.start_link(children, opts)
+  end
+
+  # Only start the SFTP pool if remote storage is enabled
+  defp maybe_start_sftp_pool do
+    if PhotoShare.Media.SftpPool.enabled?() do
+      [PhotoShare.Media.SftpPool]
+    else
+      []
+    end
   end
 
   # Tell Phoenix to update the endpoint configuration

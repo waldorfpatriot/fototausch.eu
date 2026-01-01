@@ -1,14 +1,33 @@
 defmodule PhotoShare.Media.Storage do
   @moduledoc """
   Handles file storage for photos - saving, retrieving, and deleting files.
+
+  Supports three storage modes:
+  - `:local` - Files stored only on local disk (default)
+  - `:remote` - Files stored only on Hetzner Storage Box
+  - `:hybrid` - Files stored locally with async sync to Storage Box
+
+  In hybrid mode:
+  1. Files are saved locally first (fast, synchronous)
+  2. A background job syncs files to the Storage Box (async)
+  3. Local files serve as a cache
+
+  In remote mode:
+  1. Files are saved to Storage Box immediately
+  2. A local cache is maintained for fast reads
   """
 
   require Logger
+
+  alias PhotoShare.Media.RemoteStorage
 
   @type path :: String.t()
   @type uuid :: String.t()
   @type extension :: String.t()
   @type album_id :: integer()
+
+  # Cache directory for remote/hybrid mode
+  @cache_subdir ".cache"
 
   @doc """
   Returns the base upload directory path.
@@ -140,10 +159,32 @@ defmodule PhotoShare.Media.Storage do
   end
 
   @doc """
-  Deletes all files for an album.
+  Deletes all files for an album (local and remote).
   """
   @spec delete_album_files(album_id()) :: :ok | {:error, term()}
   def delete_album_files(album_id) do
+    # Delete local files
+    local_result = delete_local_album_files(album_id)
+
+    # Delete remote files if enabled
+    remote_result = if remote_enabled?() do
+      RemoteStorage.delete_dir(RemoteStorage.album_path(album_id))
+    else
+      :ok
+    end
+
+    case {local_result, remote_result} do
+      {:ok, :ok} -> :ok
+      {{:error, reason}, _} -> {:error, reason}
+      {_, {:error, reason}} -> {:error, reason}
+    end
+  end
+
+  @doc """
+  Deletes local album files only.
+  """
+  @spec delete_local_album_files(album_id()) :: :ok | {:error, term()}
+  def delete_local_album_files(album_id) do
     path = album_dir(album_id)
 
     case File.rm_rf(path) do
@@ -157,7 +198,128 @@ defmodule PhotoShare.Media.Storage do
     end
   end
 
-  # Private helpers
+  # ============================================================================
+  # Storage Mode & Configuration
+  # ============================================================================
+
+  @doc """
+  Returns the current storage mode.
+  """
+  @spec storage_mode() :: :local | :remote | :hybrid
+  def storage_mode do
+    Application.get_env(:photo_share, :storage, [])
+    |> Keyword.get(:mode, :local)
+  end
+
+  @doc """
+  Returns true if remote storage is enabled (hybrid or remote mode).
+  """
+  @spec remote_enabled?() :: boolean()
+  def remote_enabled? do
+    storage_mode() in [:hybrid, :remote]
+  end
+
+  @doc """
+  Returns true if local storage is enabled (local or hybrid mode).
+  """
+  @spec local_enabled?() :: boolean()
+  def local_enabled? do
+    storage_mode() in [:local, :hybrid]
+  end
+
+  @doc """
+  Returns the cache directory path.
+  """
+  @spec cache_dir() :: path()
+  def cache_dir do
+    Path.join(upload_dir(), @cache_subdir)
+  end
+
+  @doc """
+  Returns the cache path for an album.
+  """
+  @spec cache_album_dir(album_id()) :: path()
+  def cache_album_dir(album_id) do
+    Path.join(cache_dir(), "albums/#{album_id}")
+  end
+
+  # ============================================================================
+  # Hybrid Mode: Read with Fallback
+  # ============================================================================
+
+  @doc """
+  Reads a file, checking local cache first, then remote storage.
+  Returns {:ok, binary} or {:error, reason}.
+  """
+  @spec read_file_with_fallback(path(), path() | nil) :: {:ok, binary()} | {:error, term()}
+  def read_file_with_fallback(local_path, remote_path \\ nil) do
+    # Try local first
+    case File.read(local_path) do
+      {:ok, content} ->
+        {:ok, content}
+
+      {:error, :enoent} when not is_nil(remote_path) ->
+        # Only fetch from remote if remote storage is enabled
+        if remote_enabled?() do
+          fetch_and_cache(remote_path, local_path)
+        else
+          {:error, :enoent}
+        end
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  @doc """
+  Gets a file, fetching from remote if not cached locally.
+  Caches the file locally after fetching.
+  """
+  @spec fetch_and_cache(path(), path()) :: {:ok, binary()} | {:error, term()}
+  def fetch_and_cache(remote_path, local_path) do
+    case RemoteStorage.read(remote_path) do
+      {:ok, content} ->
+        # Cache locally (don't fail if caching fails)
+        case File.mkdir_p(Path.dirname(local_path)) do
+          :ok ->
+            File.write(local_path, content)
+          _ ->
+            :ok
+        end
+        {:ok, content}
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  # ============================================================================
+  # Cache Management
+  # ============================================================================
+
+  @doc """
+  Clears old cached files based on TTL.
+  Files older than the TTL (in hours) are deleted.
+  """
+  @spec cleanup_cache(non_neg_integer()) :: {:ok, non_neg_integer()}
+  def cleanup_cache(ttl_hours \\ 1) do
+    cache_path = cache_dir()
+
+    if File.exists?(cache_path) do
+      now = DateTime.utc_now()
+      cutoff = DateTime.add(now, -ttl_hours * 3600, :second)
+
+      deleted_count = cleanup_directory(cache_path, cutoff)
+      Logger.info("Cache cleanup: deleted #{deleted_count} old files")
+      {:ok, deleted_count}
+    else
+      {:ok, 0}
+    end
+  end
+
+  # ============================================================================
+  # Private Helpers
+  # ============================================================================
 
   @spec delete_file(path()) :: :ok | {:error, term()}
   defp delete_file(path) do
@@ -172,6 +334,35 @@ defmodule PhotoShare.Media.Storage do
       {:error, reason} = error ->
         Logger.warning("Failed to delete file #{path}: #{inspect(reason)}")
         error
+    end
+  end
+
+  defp cleanup_directory(path, cutoff) do
+    case File.ls(path) do
+      {:ok, entries} ->
+        Enum.reduce(entries, 0, fn entry, count ->
+          full_path = Path.join(path, entry)
+
+          case File.stat(full_path) do
+            {:ok, %{type: :directory}} ->
+              count + cleanup_directory(full_path, cutoff)
+
+            {:ok, %{type: :regular, mtime: mtime}} ->
+              mtime_datetime = mtime |> NaiveDateTime.from_erl!() |> DateTime.from_naive!("Etc/UTC")
+              if DateTime.compare(mtime_datetime, cutoff) == :lt do
+                File.rm(full_path)
+                count + 1
+              else
+                count
+              end
+
+            _ ->
+              count
+          end
+        end)
+
+      {:error, _} ->
+        0
     end
   end
 end

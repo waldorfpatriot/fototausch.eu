@@ -20,6 +20,46 @@ if System.get_env("PHX_SERVER") do
   config :photo_share, PhotoShareWeb.Endpoint, server: true
 end
 
+# ============================================================================
+# Storage Configuration
+# ============================================================================
+# Configure storage mode and Hetzner Storage Box connection
+# Environment variables:
+#   STORAGE_MODE          - "local" | "remote" | "hybrid" (default: "hybrid")
+#   STORAGE_BOX_PASSWORD  - SFTP password (optional, uses SSH keys by default)
+#   STORAGE_BOX_KEY_PATH  - Path to SSH private key (optional, uses ~/.ssh/id_rsa)
+#   STORAGE_BOX_BASE_PATH - default: "/home"
+
+storage_mode =
+  case System.get_env("STORAGE_MODE", "hybrid") do
+    "local" -> :local
+    "remote" -> :remote
+    _ -> :hybrid
+  end
+
+# Hetzner Storage Box configuration
+# Default: u525698.your-storagebox.de with SSH key authentication
+storage_box_config = [
+  host: System.get_env("STORAGE_BOX_HOST", "u525698.your-storagebox.de"),
+  port: System.get_env("STORAGE_BOX_PORT", "22") |> String.to_integer(),
+  username: System.get_env("STORAGE_BOX_USER", "u525698"),
+  # SSH key authentication (preferred) - set password to nil to use keys
+  password: System.get_env("STORAGE_BOX_PASSWORD"),
+  key_path: System.get_env("STORAGE_BOX_KEY_PATH", "~/.ssh/hetzner_storage_box"),
+  base_path: System.get_env("STORAGE_BOX_BASE_PATH", "/home"),
+  pool_size: System.get_env("STORAGE_BOX_POOL_SIZE", "5") |> String.to_integer(),
+  max_overflow: System.get_env("STORAGE_BOX_MAX_OVERFLOW", "2") |> String.to_integer()
+]
+
+config :photo_share, :storage,
+  mode: storage_mode,
+  storage_box: storage_box_config,
+  cache: [
+    enabled: true,
+    max_size_gb: System.get_env("CACHE_MAX_SIZE_GB", "10") |> String.to_integer(),
+    ttl_hours: System.get_env("CACHE_TTL_HOURS", "1") |> String.to_integer()
+  ]
+
 if config_env() == :prod do
   database_url =
     System.get_env("DATABASE_URL") ||

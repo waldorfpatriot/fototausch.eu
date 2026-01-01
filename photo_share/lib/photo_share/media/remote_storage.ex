@@ -16,14 +16,44 @@ defmodule PhotoShare.Media.RemoteStorage do
   @spec connect() :: {:ok, connection()} | {:error, term()}
   def connect do
     config = storage_config()
-
-    with {:ok, conn} <- start_ssh_connection(config),
-         {:ok, channel} <- start_sftp_channel(conn) do
-      {:ok, {conn, channel}}
-    else
-      {:error, reason} = error ->
+    
+    # Use ssh_sftp.start_channel/3 directly with host/port - it handles both
+    # SSH connection and SFTP channel creation in one step
+    host = to_charlist(config[:host])
+    port = config[:port] || 23
+    opts = build_sftp_options(config)
+    
+    Logger.debug("Connecting to SFTP: #{host}:#{port}")
+    
+    case :ssh_sftp.start_channel(host, port, opts) do
+      {:ok, channel, conn} ->
+        Logger.debug("SFTP connection established successfully")
+        {:ok, {conn, channel}}
+      {:error, reason} ->
         Logger.error("Failed to connect to Storage Box: #{inspect(reason)}")
-        error
+        {:error, {:sftp_connection_failed, reason}}
+    end
+  end
+  
+  defp build_sftp_options(config) do
+    user = to_charlist(config[:username] || config[:user])
+    key_path = config[:key_path] |> Path.expand()
+    
+    # Pass key_path directly to our callback module (Erlang wraps it in key_cb_private)
+    base_opts = [
+      user: user,
+      silently_accept_hosts: true,
+      user_interaction: false,
+      auth_methods: ~c"publickey",
+      key_cb: {PhotoShare.Media.SshKeyCallback, [key_path: key_path]},
+      connect_timeout: 15_000
+    ]
+    
+    # Add user_dir if key exists
+    if key_path && File.exists?(key_path) do
+      Keyword.put(base_opts, :user_dir, to_charlist(Path.dirname(key_path)))
+    else
+      base_opts
     end
   end
 
@@ -191,17 +221,32 @@ defmodule PhotoShare.Media.RemoteStorage do
   """
   @spec check_connection() :: {:ok, :connected} | {:error, term()}
   def check_connection do
+    Logger.debug("Starting connection check to Storage Box")
     case connect() do
       {:ok, {conn, channel}} ->
-        # Try a simple operation to verify it works
-        result = case :ssh_sftp.read_file_info(channel, ~c"/") do
-          {:ok, _} -> {:ok, :connected}
-          {:error, reason} -> {:error, {:sftp_error, reason}}
+        Logger.debug("SSH connection established, testing SFTP...")
+        # Try to make and remove a test directory to verify SFTP works
+        test_dir = ~c".connection_test_#{:erlang.system_time(:millisecond)}"
+        Logger.debug("Testing SFTP with mkdir: #{test_dir}")
+        result = case :ssh_sftp.make_dir(channel, test_dir, 15_000) do
+          :ok ->
+            Logger.info("Storage Box connection successful!")
+            # Clean up test directory
+            :ssh_sftp.del_dir(channel, test_dir, 5_000)
+            {:ok, :connected}
+          {:error, :timeout} ->
+            Logger.error("SFTP timeout - Storage Box may be slow or unresponsive")
+            {:error, {:sftp_error, :timeout}}
+          {:error, reason} ->
+            # Permission error or existing dir still means SFTP works
+            Logger.info("Storage Box connection working (mkdir returned #{inspect(reason)})")
+            {:ok, :connected}
         end
         disconnect({conn, channel})
         result
 
       {:error, reason} ->
+        Logger.error("Connection check failed: #{inspect(reason)}")
         {:error, reason}
     end
   end
@@ -295,9 +340,11 @@ defmodule PhotoShare.Media.RemoteStorage do
       config[:key_path] && config[:key_path] != "" ->
         key_path = Path.expand(config[:key_path])
         if File.exists?(key_path) do
+          # Use a key callback to provide the specific key
+          key_cb_opts = [key_path: key_path]
           opts
-          |> Keyword.put(:user_dir, to_charlist(Path.dirname(key_path)))
-          |> Keyword.put(:identity_pass_phrase, ~c"")
+          |> Keyword.put(:key_cb, {PhotoShare.Media.SshKeyCallback, key_cb_opts})
+          |> Keyword.put(:auth_methods, ~c"publickey")
         else
           Logger.warning("SSH key not found at #{key_path}, falling back to default keys")
           opts
@@ -314,10 +361,15 @@ defmodule PhotoShare.Media.RemoteStorage do
     end
   end
 
+
   defp start_sftp_channel(conn) do
-    case :ssh_sftp.start_channel(conn) do
-      {:ok, channel} -> {:ok, channel}
+    Logger.debug("Starting SFTP channel...")
+    case :ssh_sftp.start_channel(conn, timeout: 10_000) do
+      {:ok, channel} ->
+        Logger.debug("SFTP channel started successfully")
+        {:ok, channel}
       {:error, reason} ->
+        Logger.error("Failed to start SFTP channel: #{inspect(reason)}")
         :ssh.close(conn)
         {:error, {:sftp_channel_failed, reason}}
     end

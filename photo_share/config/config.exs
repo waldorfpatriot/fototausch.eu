@@ -61,6 +61,24 @@ config :logger, :console,
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 
+# Oban configuration for background jobs
+config :photo_share, Oban,
+  repo: PhotoShare.Repo,
+  queues: [
+    default: 10,
+    storage_sync: 5  # Queue for syncing to Storage Box
+  ]
+
+# Default storage configuration (overridden in runtime.exs for prod)
+config :photo_share, :storage,
+  mode: :local,  # :local | :remote | :hybrid
+  storage_box: [],
+  cache: [
+    enabled: true,
+    max_size_gb: 10,
+    ttl_hours: 1
+  ]
+
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.
 import_config "#{config_env()}.exs"

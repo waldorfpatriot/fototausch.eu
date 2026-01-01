@@ -7,6 +7,7 @@ defmodule PhotoShareWeb.AdminLive do
 
   alias PhotoShare.Albums
   alias PhotoShare.Media.{Storage, RemoteStorage}
+  alias PhotoShare.Workers.StorageSyncWorker
 
   @impl true
   def mount(_params, _session, socket) do
@@ -66,6 +67,26 @@ defmodule PhotoShareWeb.AdminLive do
      |> assign(:unsynced_count, Albums.count_unsynced_photos())
      |> assign(:photos_with_sync, Albums.list_all_photos_with_sync())
      |> put_flash(:info, "Refreshing sync status...")}
+  end
+
+  @impl true
+  def handle_event("start_sync", _params, socket) do
+    case StorageSyncWorker.enqueue_unsynced() do
+      {:ok, count} when count > 0 ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "Started syncing #{count} photos to Storage Box")}
+
+      {:ok, 0} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "All photos are already synced!")}
+
+      {:error, reason} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, "Failed to start sync: #{inspect(reason)}")}
+    end
   end
 
   @impl true
@@ -226,15 +247,29 @@ defmodule PhotoShareWeb.AdminLive do
                   <p class="text-sm text-slate-400">Mode: <%= storage_mode_label(@storage_mode) %></p>
                 </div>
               </div>
-              <button
-                phx-click="refresh_status"
-                class="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
-                title="Refresh status"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" class={"w-5 h-5 #{if @connection_status == :checking, do: "animate-spin"}"} fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
-                </svg>
-              </button>
+              <div class="flex items-center gap-2">
+                <%= if @unsynced_count > 0 and @connection_status == :connected do %>
+                  <button
+                    phx-click="start_sync"
+                    class="px-3 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 hover:text-emerald-300 transition-colors text-sm font-medium flex items-center gap-2"
+                    title="Start syncing unsynced photos"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+                    </svg>
+                    Sync All
+                  </button>
+                <% end %>
+                <button
+                  phx-click="refresh_status"
+                  class="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+                  title="Refresh status"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" class={"w-5 h-5 #{if @connection_status == :checking, do: "animate-spin"}"} fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+                  </svg>
+                </button>
+              </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
