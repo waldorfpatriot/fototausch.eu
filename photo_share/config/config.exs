@@ -20,7 +20,8 @@ config :photo_share, PhotoShareWeb.Endpoint,
     layout: false
   ],
   pubsub_server: PhotoShare.PubSub,
-  live_view: [signing_salt: "ldKbJdtD"]
+  # LiveView signing salt - will be overridden by env var in production
+  live_view: [signing_salt: System.get_env("LIVE_VIEW_SIGNING_SALT", "dev_salt_change_me")]
 
 # Configures the mailer
 #
@@ -69,6 +70,10 @@ config :photo_share, Oban,
     storage_sync: 5  # Queue for syncing to Storage Box
   ]
 
+# Hammer rate limiting backend (ETS for single-node, use Redis for multi-node)
+config :hammer,
+  backend: {Hammer.Backend.ETS, [expiry_ms: 60_000 * 60 * 4, cleanup_interval_ms: 60_000 * 10]}
+
 # Default storage configuration (overridden in runtime.exs for prod)
 config :photo_share, :storage,
   mode: :local,  # :local | :remote | :hybrid
@@ -78,6 +83,10 @@ config :photo_share, :storage,
     max_size_gb: 10,
     ttl_hours: 1
   ]
+
+# Admin password - MUST be set via environment variable in production
+# For development, you can set ADMIN_PASSWORD env var or leave nil to disable admin
+config :photo_share, :admin_password, System.get_env("ADMIN_PASSWORD")
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.

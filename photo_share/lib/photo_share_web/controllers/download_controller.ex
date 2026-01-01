@@ -37,16 +37,26 @@ defmodule PhotoShareWeb.DownloadController do
     end
   end
 
-  # Pattern matching on filter params instead of nested if/else
+  # Pattern matching on filter params with safe integer parsing
   @spec get_photos_for_download(integer(), map()) :: [Photo.t()]
   defp get_photos_for_download(album_id, %{"filter" => "others", "uploader_id" => uploader_id})
        when is_binary(uploader_id) and uploader_id != "" do
-    Albums.list_photos(album_id, exclude_uploader_id: String.to_integer(uploader_id))
+    case safe_parse_integer(uploader_id) do
+      {:ok, id} -> Albums.list_photos(album_id, exclude_uploader_id: id)
+      :error ->
+        Logger.warning("Invalid uploader_id for download filter: #{uploader_id}")
+        Albums.list_photos(album_id)
+    end
   end
 
   defp get_photos_for_download(album_id, %{"filter" => "mine", "uploader_id" => uploader_id})
        when is_binary(uploader_id) and uploader_id != "" do
-    Albums.list_photos(album_id, only_uploader_id: String.to_integer(uploader_id))
+    case safe_parse_integer(uploader_id) do
+      {:ok, id} -> Albums.list_photos(album_id, only_uploader_id: id)
+      :error ->
+        Logger.warning("Invalid uploader_id for download filter: #{uploader_id}")
+        []
+    end
   end
 
   defp get_photos_for_download(_album_id, %{"filter" => "mine"}) do
@@ -58,6 +68,17 @@ defmodule PhotoShareWeb.DownloadController do
   defp get_photos_for_download(album_id, _params) do
     Albums.list_photos(album_id)
   end
+
+  # Safe integer parsing that returns tagged tuple instead of crashing
+  @spec safe_parse_integer(String.t()) :: {:ok, integer()} | :error
+  defp safe_parse_integer(str) when is_binary(str) do
+    case Integer.parse(str) do
+      {int, ""} -> {:ok, int}
+      _ -> :error
+    end
+  end
+
+  defp safe_parse_integer(_), do: :error
 
   @spec stream_zip(Plug.Conn.t(), String.t(), [Photo.t()]) :: Plug.Conn.t()
   defp stream_zip(conn, album_slug, photos) do

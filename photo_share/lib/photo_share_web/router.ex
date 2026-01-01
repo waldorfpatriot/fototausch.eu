@@ -1,6 +1,8 @@
 defmodule PhotoShareWeb.Router do
   use PhotoShareWeb, :router
 
+  alias PhotoShareWeb.Plugs.{AdminAuth, AlbumAuth, RateLimit, SecurityHeaders}
+
   pipeline :browser do
     plug :accepts, ["html"]
     plug :fetch_session
@@ -8,38 +10,89 @@ defmodule PhotoShareWeb.Router do
     plug :put_root_layout, html: {PhotoShareWeb.Layouts, :root}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
+    plug SecurityHeaders
   end
 
   pipeline :api do
     plug :accepts, ["json"]
   end
 
+  pipeline :admin_auth do
+    plug AdminAuth
+  end
+
+  pipeline :album_auth do
+    plug AlbumAuth
+  end
+
+  pipeline :rate_limit_admin do
+    plug RateLimit, bucket: :admin_login, limit: 5, period: 60_000
+  end
+
+  pipeline :rate_limit_album_auth do
+    plug RateLimit, bucket: :album_auth, limit: 10, period: 60_000, by: :album
+  end
+
+  pipeline :rate_limit_create do
+    plug RateLimit, bucket: :album_create, limit: 10, period: 3_600_000
+  end
+
+  pipeline :rate_limit_download do
+    plug RateLimit, bucket: :download, limit: 50, period: 3_600_000
+  end
+
+  # Public routes
   scope "/", PhotoShareWeb do
     pipe_through :browser
 
     live "/", HomeLive, :index
-    live "/admin", AdminLive, :index
     live "/album/:slug", AlbumLive, :show
     live "/album/:slug/auth", AlbumAuthLive, :auth
+    
+    # Album authentication (password submission)
+    post "/album/:slug/authenticate", AlbumSessionController, :create
+  end
 
-    # Photo serving routes
+  # Admin login (with rate limiting)
+  scope "/admin", PhotoShareWeb do
+    pipe_through [:browser, :rate_limit_admin]
+
+    live "/login", AdminLoginLive, :login
+    post "/login", AdminSessionController, :create
+    delete "/logout", AdminSessionController, :delete
+  end
+
+  # Protected admin routes
+  scope "/admin", PhotoShareWeb do
+    pipe_through [:browser, :admin_auth]
+
+    live "/", AdminLive, :index
+  end
+
+  # Photo serving routes (with album auth check)
+  scope "/", PhotoShareWeb do
+    pipe_through [:browser, :album_auth]
+
     get "/photos/:uuid", PhotoController, :show
     get "/photos/:uuid/thumb", PhotoController, :thumbnail
+  end
+
+  # Download routes (with album auth check and rate limiting)
+  scope "/", PhotoShareWeb do
+    pipe_through [:browser, :album_auth, :rate_limit_download]
+
     get "/album/:slug/download", DownloadController, :download
   end
 
-  # Other scopes may use custom stacks.
-  # scope "/api", PhotoShareWeb do
-  #   pipe_through :api
-  # end
+  # Health check endpoint
+  scope "/api", PhotoShareWeb do
+    pipe_through :api
+
+    get "/health", HealthController, :check
+  end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:photo_share, :dev_routes) do
-    # If you want to use the LiveDashboard in production, you should put
-    # it behind authentication and allow only admins to access it.
-    # If your application does not have an admins-only section yet,
-    # you can use Plug.BasicAuth to set up some basic authentication
-    # as long as you are also using SSL (which you should anyway).
     import Phoenix.LiveDashboard.Router
 
     scope "/dev" do

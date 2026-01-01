@@ -65,7 +65,9 @@ defmodule PhotoShare.MixProject do
       {:zstream, "~> 0.6"},          # Streaming ZIP creation
       # Storage Box integration
       {:oban, "~> 2.17"},            # Background job processing
-      {:poolboy, "~> 1.5"}           # Connection pooling for SFTP
+      {:poolboy, "~> 1.5"},          # Connection pooling for SFTP
+      # Security
+      {:hammer, "~> 6.2"}            # Rate limiting
     ]
   end
 

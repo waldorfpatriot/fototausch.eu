@@ -1,6 +1,7 @@
 defmodule PhotoShareWeb.AlbumAuthLive do
   @moduledoc """
   LiveView for authenticating access to a password-protected album.
+  Uses server-side session for secure authentication storage.
   """
 
   use PhotoShareWeb, :live_view
@@ -9,15 +10,23 @@ defmodule PhotoShareWeb.AlbumAuthLive do
   alias PhotoShare.Albums.Album
 
   @impl true
-  def mount(%{"slug" => slug}, _session, socket) do
+  def mount(%{"slug" => slug}, session, socket) do
     with {:ok, album} <- fetch_album(slug),
          true <- Album.password_protected?(album) do
-      {:ok,
-       socket
-       |> assign(:page_title, "Enter Password")
-       |> assign(:album, album)
-       |> assign(:password, "")
-       |> assign(:error, nil)}
+      # Check if already authenticated via session
+      authenticated_albums = Map.get(session, "authenticated_albums", [])
+
+      if album.slug in authenticated_albums do
+        # Already authenticated, redirect to album
+        {:ok, push_navigate(socket, to: ~p"/album/#{album.slug}")}
+      else
+        {:ok,
+         socket
+         |> assign(:page_title, "Enter Password")
+         |> assign(:album, album)
+         |> assign(:password, "")
+         |> assign(:error, nil)}
+      end
     else
       {:error, :not_found} ->
         {:ok,
@@ -41,21 +50,6 @@ defmodule PhotoShareWeb.AlbumAuthLive do
   end
 
   @impl true
-  def handle_event("verify_password", %{"password" => password}, socket) do
-    album = socket.assigns.album
-
-    if Album.verify_password(album, password) do
-      # Store authentication in session
-      {:noreply,
-       socket
-       |> push_event("store_auth", %{slug: album.slug})
-       |> push_navigate(to: ~p"/album/#{album.slug}")}
-    else
-      {:noreply, assign(socket, :error, "Incorrect password")}
-    end
-  end
-
-  @impl true
   def render(assigns) do
     ~H"""
     <div class="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-4">
@@ -71,7 +65,10 @@ defmodule PhotoShareWeb.AlbumAuthLive do
         </div>
 
         <div class="backdrop-blur-xl bg-white/10 rounded-3xl p-8 shadow-2xl border border-white/10">
-          <form phx-submit="verify_password" class="space-y-6">
+          <!-- Use a regular form that posts to the session controller -->
+          <form action={~p"/album/#{@album.slug}/authenticate"} method="post" class="space-y-6">
+            <input type="hidden" name="_csrf_token" value={Phoenix.Controller.get_csrf_token()} />
+            
             <div>
               <label for="password" class="block text-sm font-medium text-slate-300 mb-2">
                 Password

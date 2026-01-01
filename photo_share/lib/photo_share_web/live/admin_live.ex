@@ -228,7 +228,17 @@ defmodule PhotoShareWeb.AdminLive do
         <header class="border-b border-white/5 bg-slate-900/50 backdrop-blur-xl">
           <div class="max-w-7xl mx-auto px-6 py-5 flex items-center justify-between">
             <h1 class="text-xl font-semibold text-white tracking-tight">Album Management</h1>
-            <.burger_menu current_page={:admin} />
+            <div class="flex items-center gap-3">
+              <a
+                href="/admin/logout"
+                data-method="delete"
+                data-csrf={Phoenix.Controller.get_csrf_token()}
+                class="px-3 py-2 text-sm font-medium text-slate-400 hover:text-white bg-white/5 hover:bg-white/10 rounded-lg transition-colors"
+              >
+                Logout
+              </a>
+              <.burger_menu current_page={:admin} />
+            </div>
           </div>
         </header>
 

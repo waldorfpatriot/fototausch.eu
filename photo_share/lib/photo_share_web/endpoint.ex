@@ -7,8 +7,10 @@ defmodule PhotoShareWeb.Endpoint do
   @session_options [
     store: :cookie,
     key: "_photo_share_key",
-    signing_salt: "I9ZbjfA9",
-    same_site: "Lax"
+    signing_salt: System.get_env("SESSION_SIGNING_SALT", "dev_session_salt"),
+    same_site: "Lax",
+    # Secure cookies in production (set via env var)
+    secure: System.get_env("MIX_ENV") == "prod"
   ]
 
   socket "/live", Phoenix.LiveView.Socket,
