@@ -57,8 +57,8 @@ fi
 echo "Preserving .env and uploads..."
 mkdir -p /tmp/photo_share_preserve
 cp -f $DEPLOY_DIR/.env /tmp/photo_share_preserve/.env 2>/dev/null || true
-# Find and preserve uploads from the app's priv directory (inside lib/photo_share-VERSION/)
-UPLOADS_DIR=$(find $DEPLOY_DIR/lib -path "*/priv/static/uploads" -type d 2>/dev/null | head -1)
+# Find and preserve uploads from the photo_share app's priv directory (inside lib/photo_share-VERSION/)
+UPLOADS_DIR=$(find $DEPLOY_DIR/lib -path "*/photo_share-*/priv/static/uploads" -type d 2>/dev/null | head -1)
 if [ -n "$UPLOADS_DIR" ] && [ -d "$UPLOADS_DIR" ]; then
     cp -rf "$UPLOADS_DIR" /tmp/photo_share_preserve/uploads 2>/dev/null || true
     echo "Preserved uploads from: $UPLOADS_DIR"
@@ -70,8 +70,8 @@ cp -r $BUILD_DIR/photo_share/_build/prod/rel/photo_share/* $DEPLOY_DIR/
 
 echo "Restoring .env and uploads..."
 cp -f /tmp/photo_share_preserve/.env $DEPLOY_DIR/.env 2>/dev/null || echo "No .env to restore"
-# Restore uploads to the new app's priv directory
-NEW_UPLOADS_DIR=$(find $DEPLOY_DIR/lib -path "*/priv/static" -type d 2>/dev/null | head -1)/uploads
+# Restore uploads to the photo_share app's priv directory (specifically, not other deps)
+NEW_UPLOADS_DIR=$(find $DEPLOY_DIR/lib -path "*/photo_share-*/priv/static" -type d 2>/dev/null | head -1)/uploads
 if [ -d "/tmp/photo_share_preserve/uploads" ]; then
     mkdir -p "$NEW_UPLOADS_DIR"
     cp -rf /tmp/photo_share_preserve/uploads/* "$NEW_UPLOADS_DIR/" 2>/dev/null || echo "No uploads to restore"
