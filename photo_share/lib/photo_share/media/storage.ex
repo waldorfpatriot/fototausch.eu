@@ -71,6 +71,14 @@ defmodule PhotoShare.Media.Storage do
   end
 
   @doc """
+  Returns the path for preview images.
+  """
+  @spec previews_dir(album_id()) :: path()
+  def previews_dir(album_id) do
+    Path.join(album_dir(album_id), "previews")
+  end
+
+  @doc """
   Saves an uploaded file to storage.
   Returns {:ok, %{path: path, size: size}} or {:error, reason}
   """
@@ -112,6 +120,25 @@ defmodule PhotoShare.Media.Storage do
   end
 
   @doc """
+  Saves a preview image.
+  """
+  @spec save_preview(album_id(), uuid(), binary()) :: {:ok, path()} | {:error, term()}
+  def save_preview(album_id, uuid, binary) do
+    dest_dir = previews_dir(album_id)
+    filename = "#{uuid}_preview.webp"
+    dest_path = Path.join(dest_dir, filename)
+
+    with :ok <- File.mkdir_p(dest_dir),
+         :ok <- File.write(dest_path, binary) do
+      {:ok, dest_path}
+    else
+      {:error, reason} = error ->
+        Logger.error("Failed to save preview: #{inspect(reason)}")
+        error
+    end
+  end
+
+  @doc """
   Gets the path to an original file.
   """
   @spec original_path(album_id(), uuid(), extension()) :: path()
@@ -125,6 +152,14 @@ defmodule PhotoShare.Media.Storage do
   @spec thumbnail_path(album_id(), uuid()) :: path()
   def thumbnail_path(album_id, uuid) do
     Path.join(thumbnails_dir(album_id), "#{uuid}_thumb.webp")
+  end
+
+  @doc """
+  Gets the path to a preview image.
+  """
+  @spec preview_path(album_id(), uuid()) :: path()
+  def preview_path(album_id, uuid) do
+    Path.join(previews_dir(album_id), "#{uuid}_preview.webp")
   end
 
   @doc """
@@ -144,16 +179,18 @@ defmodule PhotoShare.Media.Storage do
   end
 
   @doc """
-  Deletes a photo's files (original and thumbnail).
+  Deletes a photo's files (original, thumbnail, and preview).
   Returns :ok on success, {:error, reason} if any deletion fails (except for missing files).
   """
   @spec delete_photo_files(album_id(), uuid(), extension()) :: :ok | {:error, term()}
   def delete_photo_files(album_id, uuid, extension) do
     original = original_path(album_id, uuid, extension)
     thumbnail = thumbnail_path(album_id, uuid)
+    preview = preview_path(album_id, uuid)
 
     with :ok <- delete_file(original),
-         :ok <- delete_file(thumbnail) do
+         :ok <- delete_file(thumbnail),
+         :ok <- delete_file(preview) do
       :ok
     end
   end

@@ -24,6 +24,39 @@ defmodule PhotoShare.Media.Thumbnail do
   end
 
   @doc """
+  Generates a web-optimized preview image for lightbox viewing.
+  Resizes to max 1920px on the longest dimension while preserving aspect ratio.
+  Returns {:ok, binary} or {:error, reason}
+  """
+  @spec generate_preview(String.t()) :: {:ok, binary()} | {:error, term()}
+  def generate_preview(source_path) do
+    with {:ok, image} <- Image.open(source_path),
+         {:ok, preview} <- resize_to_max_dimension(image, @preview_max_dimension),
+         {:ok, binary} <- Image.write(preview, :memory, suffix: ".webp", quality: 85) do
+      {:ok, binary}
+    end
+  end
+
+  @spec resize_to_max_dimension(Vix.Vips.Image.t(), non_neg_integer()) ::
+          {:ok, Vix.Vips.Image.t()} | {:error, term()}
+  defp resize_to_max_dimension(image, max_dim) do
+    width = Image.width(image)
+    height = Image.height(image)
+
+    # If image is already smaller than max dimension, return as-is
+    if width <= max_dim and height <= max_dim do
+      {:ok, image}
+    else
+      # Scale down to fit within max_dim, preserving aspect ratio
+      if width >= height do
+        Image.thumbnail(image, max_dim)
+      else
+        Image.thumbnail(image, max_dim, height: max_dim)
+      end
+    end
+  end
+
+  @doc """
   Extracts image dimensions from a file.
   Returns {:ok, %{width: w, height: h}} or {:error, reason}
   """
