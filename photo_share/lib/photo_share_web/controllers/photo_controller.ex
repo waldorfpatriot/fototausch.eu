@@ -9,7 +9,7 @@ defmodule PhotoShareWeb.PhotoController do
 
   alias PhotoShare.Albums
   alias PhotoShare.Albums.Photo
-  alias PhotoShare.Media.Storage
+  alias PhotoShare.Media.{Storage, Thumbnail}
 
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, params) do
@@ -54,6 +54,33 @@ defmodule PhotoShareWeb.PhotoController do
 
       {:error, :file_missing} ->
         Logger.warning("Thumbnail and original missing for UUID: #{params["uuid"]}")
+
+        conn
+        |> put_status(:not_found)
+        |> text("Photo file not found")
+    end
+  end
+
+  @doc """
+  Serves a web-optimized preview image for lightbox viewing.
+  Generates the preview lazily on first request if not already cached.
+  """
+  @spec preview(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def preview(conn, params) do
+    with {:ok, photo} <- fetch_photo(params),
+         {:ok, path} <- resolve_preview_with_lazy_generation(photo) do
+      conn
+      |> put_resp_content_type("image/webp")
+      |> put_resp_header("cache-control", "public, max-age=31536000, immutable")
+      |> send_file(200, path)
+    else
+      {:error, :not_found} ->
+        conn
+        |> put_status(:not_found)
+        |> text("Photo not found")
+
+      {:error, :file_missing} ->
+        Logger.warning("Preview generation failed for UUID: #{params["uuid"]}")
 
         conn
         |> put_status(:not_found)
@@ -131,6 +158,38 @@ defmodule PhotoShareWeb.PhotoController do
           {:ok, path} -> {:ok, path, photo.content_type}
           {:error, :file_missing} -> {:error, :file_missing}
         end
+    end
+  end
+
+  @spec resolve_preview_with_lazy_generation(Photo.t()) ::
+          {:ok, String.t()} | {:error, :file_missing}
+  defp resolve_preview_with_lazy_generation(photo) do
+    preview_path = Storage.preview_path(photo.album_id, photo.uuid)
+
+    # Check if preview already exists
+    if Storage.file_exists?(preview_path) do
+      {:ok, preview_path}
+    else
+      # Try to generate lazily from original
+      generate_preview_from_original(photo, preview_path)
+    end
+  end
+
+  @spec generate_preview_from_original(Photo.t(), String.t()) ::
+          {:ok, String.t()} | {:error, :file_missing}
+  defp generate_preview_from_original(photo, preview_path) do
+    extension = Photo.extension(photo)
+    original_path = Storage.original_path(photo.album_id, photo.uuid, extension)
+
+    with {:ok, original_file} <- ensure_file_available(photo, original_path, :original),
+         {:ok, preview_binary} <- Thumbnail.generate_preview(original_file),
+         {:ok, _saved_path} <- Storage.save_preview(photo.album_id, photo.uuid, preview_binary) do
+      Logger.info("Lazily generated preview for photo #{photo.uuid}")
+      {:ok, preview_path}
+    else
+      {:error, reason} ->
+        Logger.warning("Failed to generate preview for #{photo.uuid}: #{inspect(reason)}")
+        {:error, :file_missing}
     end
   end
 

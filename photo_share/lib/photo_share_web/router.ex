@@ -75,6 +75,7 @@ defmodule PhotoShareWeb.Router do
 
     get "/photos/:uuid", PhotoController, :show
     get "/photos/:uuid/thumb", PhotoController, :thumbnail
+    get "/photos/:uuid/preview", PhotoController, :preview
   end
 
   # Download routes (with album auth check and rate limiting)
