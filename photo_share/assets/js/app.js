@@ -21,6 +21,7 @@ import "phoenix_html"
 import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import topbar from "../vendor/topbar"
+import * as PushNotifications from "./push-notifications"
 
 let csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 
@@ -194,6 +195,93 @@ Hooks.FastUploadPreview = {
     // Revoke all object URLs to free memory
     this.objectUrls.forEach((url) => URL.revokeObjectURL(url))
     this.objectUrls.clear()
+  }
+}
+
+// Push notification subscription hook
+Hooks.PushSubscription = {
+  mounted() {
+    this.albumId = this.el.dataset.albumId
+    
+    // Check if push is supported
+    if (!PushNotifications.isSupported()) {
+      this.el.style.display = 'none'
+      return
+    }
+    
+    // Register service worker early
+    PushNotifications.registerServiceWorker().catch(err => {
+      console.warn('[Push] Service worker registration failed:', err)
+    })
+    
+    // Check initial subscription status
+    this.checkSubscriptionStatus()
+    
+    // Handle toggle click
+    this.el.addEventListener("click", () => this.toggleSubscription())
+  },
+  
+  async checkSubscriptionStatus() {
+    try {
+      const subscribed = await PushNotifications.isSubscribed(this.albumId)
+      this.updateUI(subscribed)
+      this.pushEvent("push_status_checked", { subscribed })
+    } catch (error) {
+      console.error('[Push] Status check failed:', error)
+    }
+  },
+  
+  async toggleSubscription() {
+    const button = this.el
+    const wasSubscribed = button.dataset.subscribed === 'true'
+    
+    // Disable button during operation
+    button.disabled = true
+    button.classList.add('opacity-50')
+    
+    try {
+      if (wasSubscribed) {
+        await PushNotifications.unsubscribe(this.albumId)
+        this.updateUI(false)
+        this.pushEvent("push_unsubscribed", {})
+      } else {
+        await PushNotifications.subscribe(this.albumId)
+        this.updateUI(true)
+        this.pushEvent("push_subscribed", {})
+      }
+    } catch (error) {
+      console.error('[Push] Toggle failed:', error)
+      
+      // Show error to user
+      if (error.message.includes('permission denied')) {
+        this.pushEvent("push_error", { error: "Notification permission denied. Please enable notifications in your browser settings." })
+      } else {
+        this.pushEvent("push_error", { error: error.message })
+      }
+    } finally {
+      button.disabled = false
+      button.classList.remove('opacity-50')
+    }
+  },
+  
+  updateUI(subscribed) {
+    const button = this.el
+    const bellIcon = button.querySelector('[data-bell]')
+    const checkIcon = button.querySelector('[data-check]')
+    
+    button.dataset.subscribed = subscribed
+    
+    if (subscribed) {
+      button.classList.add('bg-purple-500/20', 'text-purple-400')
+      button.classList.remove('bg-white/10', 'text-white')
+      button.title = 'Unsubscribe from notifications'
+      if (checkIcon) checkIcon.classList.remove('hidden')
+    } else {
+      button.classList.remove('bg-purple-500/20', 'text-purple-400')
+      button.classList.add('bg-white/10', 'text-white')
+      button.title = 'Subscribe to notifications'
+      if (checkIcon) checkIcon.classList.add('hidden')
+    }
   }
 }
 

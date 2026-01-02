@@ -130,4 +130,17 @@ if config_env() == :prod do
       """
 
   config :photo_share, PhotoShareWeb.Endpoint, live_view: [signing_salt: live_view_salt]
+
+  # Web Push VAPID keys for production
+  # Generate with: mix run -e 'WebPushEncryption.Gen.vapid_key() |> IO.inspect()'
+  vapid_public = System.get_env("VAPID_PUBLIC_KEY")
+  vapid_private = System.get_env("VAPID_PRIVATE_KEY")
+  vapid_subject = System.get_env("VAPID_SUBJECT")
+
+  if vapid_public && vapid_private do
+    config :photo_share, :vapid,
+      public_key: vapid_public,
+      private_key: vapid_private,
+      subject: vapid_subject || "mailto:jonathan@kutscher.club"
+  end
 end

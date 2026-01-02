@@ -306,6 +306,32 @@ defmodule PhotoShareWeb.AlbumLive do
      |> assign(:filtered_photos, filtered)}
   end
 
+  # Push Notification Events
+  @impl true
+  def handle_event("push_subscribed", _params, socket) do
+    {:noreply, put_flash(socket, :info, "You'll be notified when new photos are added!")}
+  end
+
+  @impl true
+  def handle_event("push_unsubscribed", _params, socket) do
+    {:noreply, put_flash(socket, :info, "Notifications disabled")}
+  end
+
+  @impl true
+  def handle_event("push_error", %{"error" => error}, socket) do
+    {:noreply, put_flash(socket, :error, error)}
+  end
+
+  @impl true
+  def handle_event("push_status_checked", _params, socket) do
+    # No-op, status is managed client-side
+    {:noreply, socket}
+  end
+
+  # ===========================================================================
+  # handle_info callbacks
+  # ===========================================================================
+
   @impl true
   def handle_info(:photos_updated, socket) do
     photos = Albums.list_photos(socket.assigns.album.id)
@@ -478,6 +504,27 @@ defmodule PhotoShareWeb.AlbumLive do
               <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244" />
               </svg>
+            </button>
+
+            <!-- Subscribe to Notifications Button -->
+            <button
+              phx-hook="PushSubscription"
+              id="push-subscribe-btn"
+              data-album-id={@album.id}
+              data-subscribed="false"
+              class="relative p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-all"
+              title="Subscribe to notifications"
+            >
+              <!-- Bell Icon -->
+              <svg data-bell xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
+              </svg>
+              <!-- Check Badge (shown when subscribed) -->
+              <div data-check class="hidden absolute -top-1 -right-1 w-4 h-4 bg-green-500 rounded-full flex items-center justify-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              </div>
             </button>
 
             <!-- Stats -->

@@ -67,7 +67,9 @@ defmodule PhotoShare.MixProject do
       {:oban, "~> 2.17"},            # Background job processing
       {:poolboy, "~> 1.5"},          # Connection pooling for SFTP
       # Security
-      {:hammer, "~> 6.2"}            # Rate limiting
+      {:hammer, "~> 6.2"},           # Rate limiting
+      # Web Push notifications
+      {:web_push_encryption, "~> 0.3"}
     ]
   end
 

@@ -68,7 +68,8 @@ config :photo_share, Oban,
   queues: [
     default: 10,
     storage_sync: 5,           # Queue for syncing to Storage Box
-    preview_generation: 3      # Queue for generating preview images
+    preview_generation: 3,     # Queue for generating preview images
+    push_notifications: 2      # Queue for sending push notifications
   ]
 
 # Hammer rate limiting backend (ETS for single-node, use Redis for multi-node)
@@ -88,6 +89,14 @@ config :photo_share, :storage,
 # Admin password - MUST be set via environment variable in production
 # For development, you can set ADMIN_PASSWORD env var or leave nil to disable admin
 config :photo_share, :admin_password, System.get_env("ADMIN_PASSWORD")
+
+# Web Push VAPID keys - generate with:
+#   mix run -e 'WebPushEncryption.Gen.vapid_key() |> IO.inspect()'
+# For development, you can set these env vars or leave nil to disable push notifications
+config :photo_share, :vapid,
+  public_key: System.get_env("VAPID_PUBLIC_KEY"),
+  private_key: System.get_env("VAPID_PRIVATE_KEY"),
+  subject: System.get_env("VAPID_SUBJECT", "mailto:jonathan@kutscher.club")
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.

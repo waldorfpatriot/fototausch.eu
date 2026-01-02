@@ -92,6 +92,16 @@ defmodule PhotoShareWeb.Router do
     get "/health", HealthController, :check
   end
 
+  # Push notification API
+  scope "/api/push", PhotoShareWeb do
+    pipe_through :api
+
+    get "/config", PushController, :config
+    post "/subscribe", PushController, :subscribe
+    post "/unsubscribe", PushController, :unsubscribe
+    get "/status", PushController, :status
+  end
+
   # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:photo_share, :dev_routes) do
     import Phoenix.LiveDashboard.Router

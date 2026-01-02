@@ -21,6 +21,7 @@ defmodule PhotoShare.Workers.StorageSyncWorker do
   alias PhotoShare.Albums
   alias PhotoShare.Albums.Photo
   alias PhotoShare.Media.{Storage, RemoteStorage}
+  alias PhotoShare.Workers.PushNotificationWorker
 
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"photo_id" => photo_id}}) do
@@ -83,6 +84,10 @@ defmodule PhotoShare.Workers.StorageSyncWorker do
          :ok <- upload_thumbnail(photo),
          {:ok, _photo} <- mark_synced(photo) do
       Logger.info("StorageSyncWorker: Successfully synced photo #{photo.id}")
+
+      # Trigger push notification for the album (debounced by PushNotificationWorker)
+      PushNotificationWorker.enqueue(photo.album_id, 1)
+
       :ok
     else
       {:error, reason} ->

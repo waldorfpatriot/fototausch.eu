@@ -33,6 +33,12 @@ Just create an album and share the link. Recipients can view and contribute with
 - Download only your photos
 - Individual photo download from lightbox
 
+### Push Notifications
+- Subscribe to album updates with one click (🔔 button)
+- Get notified when new photos are synced to the album
+- Works on desktop and mobile browsers
+- No account or email required
+
 ### Privacy & Security
 - Optional password protection (Argon2 hashing)
 - Optional album expiration
@@ -119,6 +125,12 @@ STORAGE_MODE=hybrid
 STORAGE_BOX_HOST=u525698.your-storagebox.de
 STORAGE_BOX_USER=u525698
 STORAGE_BOX_KEY_PATH=~/.ssh/hetzner_storage_box
+
+# Push Notifications (optional)
+# Generate with: mix run -e 'WebPushEncryption.Gen.vapid_key() |> IO.inspect()'
+VAPID_PUBLIC_KEY=<your vapid public key>
+VAPID_PRIVATE_KEY=<your vapid private key>
+VAPID_SUBJECT=mailto:jonathan@kutscher.club
 ```
 
 ## 📖 Usage
