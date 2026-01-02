@@ -800,7 +800,7 @@ defmodule PhotoShareWeb.AlbumLive do
           <!-- Close button -->
           <button
             phx-click="close_lightbox"
-            class="absolute top-4 right-4 z-10 p-2 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors"
+            class="absolute top-4 right-4 z-20 p-2 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors"
           >
             <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -811,7 +811,7 @@ defmodule PhotoShareWeb.AlbumLive do
           <%= if length(@photos) > 1 do %>
             <button
               phx-click="prev_photo"
-              class="absolute left-4 top-1/2 -translate-y-1/2 p-3 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors"
+              class="absolute left-4 top-1/2 -translate-y-1/2 z-20 p-3 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors"
             >
               <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
@@ -819,7 +819,7 @@ defmodule PhotoShareWeb.AlbumLive do
             </button>
             <button
               phx-click="next_photo"
-              class="absolute right-4 top-1/2 -translate-y-1/2 p-3 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors"
+              class="absolute right-4 top-1/2 -translate-y-1/2 z-20 p-3 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors"
             >
               <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
@@ -831,7 +831,8 @@ defmodule PhotoShareWeb.AlbumLive do
           <div
             id={"lightbox-image-#{@lightbox_photo.uuid}"}
             phx-hook="ProgressiveImage"
-            class="relative w-full h-full flex items-center justify-center px-16 py-20"
+            class="absolute inset-0 flex items-center justify-center z-10"
+            style="top: 0; bottom: 80px; left: 60px; right: 60px;"
           >
             <!-- Blurred thumbnail placeholder (shown immediately) -->
             <img
@@ -845,13 +846,13 @@ defmodule PhotoShareWeb.AlbumLive do
             <img
               src={~p"/photos/#{@lightbox_photo.uuid}/preview"}
               alt={@lightbox_photo.original_filename}
-              class="absolute inset-0 w-full h-full object-contain opacity-0 transition-opacity duration-500 px-16 py-20"
+              class="absolute inset-0 max-w-full max-h-full object-contain opacity-0 transition-opacity duration-500 m-auto"
               data-preview="true"
             />
           </div>
 
           <!-- Photo info -->
-          <div class="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/80 to-transparent">
+          <div class="absolute bottom-0 left-0 right-0 z-20 p-4 bg-gradient-to-t from-black/80 to-transparent">
             <div class="max-w-7xl mx-auto flex items-center justify-between">
               <div>
                 <%= if @lightbox_photo.uploader do %>
