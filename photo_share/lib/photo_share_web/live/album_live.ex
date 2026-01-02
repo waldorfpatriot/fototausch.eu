@@ -13,7 +13,7 @@ defmodule PhotoShareWeb.AlbumLive do
 
   # Upload configuration
   @max_entries 50
-  @max_file_size 50 * 1024 * 1024  # 50MB
+  @max_file_size 200 * 1024 * 1024  # 200MB
 
   @impl true
   def mount(%{"slug" => slug}, session, socket) do
@@ -346,7 +346,7 @@ defmodule PhotoShareWeb.AlbumLive do
   end
 
   @spec upload_error_to_string(atom()) :: String.t()
-  defp upload_error_to_string(:too_large), do: "File too large (max 50MB)"
+  defp upload_error_to_string(:too_large), do: "File too large (max 200MB)"
   defp upload_error_to_string(:not_accepted), do: "Invalid file type"
   defp upload_error_to_string(:too_many_files), do: "Too many files"
   defp upload_error_to_string(:external_client_failure), do: "Upload failed"
@@ -641,7 +641,7 @@ defmodule PhotoShareWeb.AlbumLive do
                       Browse Files
                     </span>
                   </div>
-                  <p class="text-xs text-slate-500 mt-4">JPEG, PNG, GIF, WebP, HEIC • Max 50MB per file</p>
+                  <p class="text-xs text-slate-500 mt-4">JPEG, PNG, GIF, WebP, HEIC • Max 200MB per file</p>
                 </div>
 
                 <!-- Upload entries -->

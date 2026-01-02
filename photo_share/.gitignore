@@ -25,6 +25,9 @@ erl_crash.dump
 # Ignore package tarball (built via "mix hex.build").
 photo_share-*.tar
 
+# Ignore release tarballs (built via deploy script).
+photo_share-release.tar.gz
+
 # Ignore assets that are produced by build tools.
 /priv/static/assets/
 

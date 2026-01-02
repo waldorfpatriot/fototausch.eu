@@ -53,6 +53,11 @@ defmodule PhotoShareWeb.AlbumAuthLive do
   def render(assigns) do
     ~H"""
     <div class="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-4">
+      <!-- Burger Menu -->
+      <div class="fixed top-4 right-4 z-50">
+        <.burger_menu current_page={:album_auth} />
+      </div>
+
       <div class="w-full max-w-md">
         <div class="text-center mb-8">
           <div class="inline-flex items-center justify-center w-16 h-16 mb-4 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-500 shadow-2xl shadow-purple-500/25">

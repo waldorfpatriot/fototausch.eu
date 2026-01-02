@@ -46,7 +46,8 @@ defmodule PhotoShareWeb.Endpoint do
   plug Plug.Parsers,
     parsers: [:urlencoded, :multipart, :json],
     pass: ["*/*"],
-    json_decoder: Phoenix.json_library()
+    json_decoder: Phoenix.json_library(),
+    length: 200_000_000  # 200MB max request body
 
   plug Plug.MethodOverride
   plug Plug.Head

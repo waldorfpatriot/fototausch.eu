@@ -12,15 +12,19 @@ defmodule PhotoShareWeb.HomeLive do
     {:ok,
      socket
      |> assign(:page_title, "Create Album")
+     |> assign(:name, "")
      |> assign(:password, "")
      |> assign(:creating, false)}
   end
 
   @impl true
-  def handle_event("create_album", %{"password" => password}, socket) do
+  def handle_event("create_album", %{"name" => name, "password" => password}, socket) do
     socket = assign(socket, :creating, true)
 
-    attrs = if password != "", do: %{password: password}, else: %{}
+    attrs =
+      %{}
+      |> maybe_put(:name, name)
+      |> maybe_put(:password, password)
 
     case Albums.create_album(attrs) do
       {:ok, album} ->
@@ -29,11 +33,36 @@ defmodule PhotoShareWeb.HomeLive do
          |> put_flash(:info, "Album created!")
          |> push_navigate(to: ~p"/album/#{album.slug}")}
 
-      {:error, _changeset} ->
+      {:error, changeset} ->
+        error_message = format_error(changeset)
+
         {:noreply,
          socket
          |> assign(:creating, false)
-         |> put_flash(:error, "Failed to create album. Please try again.")}
+         |> put_flash(:error, error_message)}
+    end
+  end
+
+  @impl true
+  def handle_event("generate_random", _params, socket) do
+    random_name = Albums.generate_random_name()
+    {:noreply, assign(socket, :name, random_name)}
+  end
+
+  defp maybe_put(map, _key, ""), do: map
+  defp maybe_put(map, key, value), do: Map.put(map, key, value)
+
+  defp format_error(changeset) do
+    case Keyword.get(changeset.errors, :slug) do
+      {msg, _} ->
+        if String.contains?(msg, "taken") do
+          "This album name is already taken. Try a different name."
+        else
+          "Failed to create album. Please try again."
+        end
+
+      _ ->
+        "Failed to create album. Please try again."
     end
   end
 
@@ -73,6 +102,36 @@ defmodule PhotoShareWeb.HomeLive do
         <div class="w-full max-w-md">
           <div class="backdrop-blur-xl bg-white/10 rounded-3xl p-8 shadow-2xl border border-white/10">
             <form phx-submit="create_album" class="space-y-6">
+              <!-- Album name field -->
+              <div>
+                <label for="name" class="block text-sm font-medium text-slate-300 mb-2">
+                  Album name <span class="text-slate-500">(optional)</span>
+                </label>
+                <div class="flex gap-2">
+                  <input
+                    type="text"
+                    id="name"
+                    name="name"
+                    value={@name}
+                    placeholder="e.g. silvester-2025"
+                    class="flex-1 px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
+                  />
+                  <button
+                    type="button"
+                    phx-click="generate_random"
+                    class="px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-slate-300 hover:bg-white/10 hover:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all"
+                    title="Generate random name"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                  </button>
+                </div>
+                <p class="mt-1.5 text-xs text-slate-500">
+                  Leave empty for a random name, or use the 🔄 button
+                </p>
+              </div>
+
               <!-- Password field (optional) -->
               <div>
                 <label for="password" class="block text-sm font-medium text-slate-300 mb-2">

@@ -1,0 +1,26 @@
+# Cursor Rules
+
+## Documentation
+
+- Always document everything in @README.md
+
+## Code Style
+
+- Avoid redundancies (DRY principle)
+- Write Erlang-like, idiomatic Elixir code
+- Remember this is a functional language:
+  - Prefer pattern matching in function heads
+  - Use pipeline operator (`|>`)
+  - Use `with` for happy path
+  - Return tagged tuples `{:ok, result} | {:error, reason}`
+  - Keep functions pure where possible
+  - Prefer immutable data transformations
+
+## Clarification Process
+
+- If something in the prompt is unclear or ambiguous:
+  1. Create a plan in @PLAN.md
+  2. Ask if I should implement it
+  3. Give the chance to review/change the plan before implementation
+
+- If you are a new agent or contributor, consult the README.md in the project root for project overview, setup, and guidelines before taking further actions.

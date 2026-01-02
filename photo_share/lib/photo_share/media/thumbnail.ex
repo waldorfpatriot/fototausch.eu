@@ -5,6 +5,7 @@ defmodule PhotoShare.Media.Thumbnail do
 
   @thumbnail_width 400
   @thumbnail_height 400
+  @preview_max_dimension 1920
 
   @type dimensions :: %{width: non_neg_integer(), height: non_neg_integer()}
   @type exif_data :: %{taken_at: DateTime.t() | nil}

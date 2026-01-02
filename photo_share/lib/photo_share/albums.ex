@@ -48,15 +48,42 @@ defmodule PhotoShare.Albums do
   end
 
   @doc """
-  Creates a new album with a generated slug.
+  Creates a new album with a generated or custom slug.
+
+  If `name` is provided in attrs, it will be slugified and used as the slug.
+  Otherwise, a random memorable slug is generated.
   """
   @spec create_album(map()) :: {:ok, Album.t()} | {:error, Ecto.Changeset.t()}
   def create_album(attrs \\ %{}) do
-    slug = generate_slug()
+    {name, attrs} = Map.pop(attrs, :name)
+    slug = name_to_slug(name)
 
     %Album{}
     |> Album.changeset(Map.put(attrs, :slug, slug))
     |> Repo.insert()
+  end
+
+  @spec name_to_slug(String.t() | nil) :: String.t()
+  defp name_to_slug(nil), do: generate_slug()
+  defp name_to_slug(""), do: generate_slug()
+
+  defp name_to_slug(name) do
+    name
+    |> Slug.slugify()
+    |> ensure_unique_slug()
+  end
+
+  @spec ensure_unique_slug(String.t()) :: String.t()
+  defp ensure_unique_slug(slug) do
+    case get_album_by_slug(slug) do
+      nil -> slug
+      _ -> slug <> "-" <> random_suffix()
+    end
+  end
+
+  @spec random_suffix() :: String.t()
+  defp random_suffix do
+    :crypto.strong_rand_bytes(2) |> Base.encode16(case: :lower)
   end
 
   @doc """
@@ -104,15 +131,25 @@ defmodule PhotoShare.Albums do
   @spec generate_slug() :: String.t()
   def generate_slug do
     # Generate a memorable slug like "sunset-beach-4f7a"
-    adjectives = ~w(happy sunny bright calm cool fresh golden silver crystal velvet)
-    nouns = ~w(sunset beach forest mountain river garden meadow valley ocean breeze)
-
-    adjective = Enum.random(adjectives)
-    noun = Enum.random(nouns)
+    adjective = Enum.random(adjectives())
+    noun = Enum.random(nouns())
     suffix = :crypto.strong_rand_bytes(2) |> Base.encode16(case: :lower)
 
     "#{adjective}-#{noun}-#{suffix}"
   end
+
+  @doc """
+  Generates a random human-readable name for display (without the random suffix).
+  """
+  @spec generate_random_name() :: String.t()
+  def generate_random_name do
+    adjective = Enum.random(adjectives())
+    noun = Enum.random(nouns())
+    "#{adjective}-#{noun}"
+  end
+
+  defp adjectives, do: ~w(happy sunny bright calm cool fresh golden silver crystal velvet)
+  defp nouns, do: ~w(sunset beach forest mountain river garden meadow valley ocean breeze)
 
   # ============================================================================
   # Uploaders
