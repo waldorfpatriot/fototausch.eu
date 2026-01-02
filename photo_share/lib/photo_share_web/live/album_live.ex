@@ -10,6 +10,7 @@ defmodule PhotoShareWeb.AlbumLive do
   alias PhotoShare.Albums
   alias PhotoShare.Albums.{Album, Photo}
   alias PhotoShare.Media.{ContentType, Storage, Thumbnail}
+  alias PhotoShare.Workers.PreviewGenerationWorker
 
   # Upload configuration
   @max_entries 50
@@ -296,6 +297,8 @@ defmodule PhotoShareWeb.AlbumLive do
 
       case Albums.create_photo(photo_attrs) do
         {:ok, photo} ->
+          # Enqueue background preview generation
+          PreviewGenerationWorker.enqueue(photo)
           {:ok, photo}
 
         {:error, changeset} ->

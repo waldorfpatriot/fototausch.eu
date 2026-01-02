@@ -67,7 +67,8 @@ config :photo_share, Oban,
   repo: PhotoShare.Repo,
   queues: [
     default: 10,
-    storage_sync: 5  # Queue for syncing to Storage Box
+    storage_sync: 5,           # Queue for syncing to Storage Box
+    preview_generation: 3      # Queue for generating preview images
   ]
 
 # Hammer rate limiting backend (ETS for single-node, use Redis for multi-node)

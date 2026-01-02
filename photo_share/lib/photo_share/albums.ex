@@ -371,4 +371,23 @@ defmodule PhotoShare.Albums do
   def count_all_photos do
     Repo.aggregate(Photo, :count)
   end
+
+  # ============================================================================
+  # Preview Generation
+  # ============================================================================
+
+  @doc """
+  Lists all photos that don't have a preview image generated yet.
+  Checks the filesystem to determine if preview exists.
+  """
+  @spec list_photos_without_previews() :: [Photo.t()]
+  def list_photos_without_previews do
+    Photo
+    |> order_by([p], asc: p.inserted_at)
+    |> Repo.all()
+    |> Enum.reject(fn photo ->
+      preview_path = Storage.preview_path(photo.album_id, photo.uuid)
+      Storage.file_exists?(preview_path)
+    end)
+  end
 end
