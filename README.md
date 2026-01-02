@@ -37,6 +37,12 @@ Just create an album and share the link. Recipients can view and contribute with
 - Swipe gestures in lightbox
 - Clear iOS download instructions
 
+### Performance Optimized
+- **Web-optimized previews**: Lightbox shows 1920px WebP previews instead of full originals
+- **Lazy generation**: Previews generated on-demand and cached
+- **Background processing**: Preview images pre-generated via Oban during server idle time
+- **Fast uploads**: Icon-based file list avoids reading large files for thumbnails
+
 ## 🛠 Tech Stack
 
 - **[Phoenix 1.7+](https://www.phoenixframework.org/)** with LiveView
@@ -148,7 +154,8 @@ photo_share/
 ├── lib/
 │   ├── photo_share/           # Business logic
 │   │   ├── albums/            # Album, Photo, Uploader schemas
-│   │   └── media/             # Storage, thumbnails, metadata
+│   │   ├── media/             # Storage, thumbnails, previews
+│   │   └── workers/           # Oban background jobs
 │   └── photo_share_web/       # Web layer
 │       ├── live/              # LiveView pages
 │       └── controllers/       # Photo/download endpoints
