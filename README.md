@@ -164,6 +164,7 @@ Access the admin panel at `/admin` to:
 - View all albums and storage statistics
 - Monitor sync status with remote storage
 - Delete albums and their files
+- **Delete individual photos** from the Files tab (with confirmation)
 
 Requires `ADMIN_PASSWORD` environment variable.
 
@@ -288,6 +289,28 @@ ssh photo-share-prod 'systemctl stop photo_share'
 | `deploy/setup-server.sh` | One-time server setup script |
 | `deploy/deploy.sh` | Build and deploy release |
 | `deploy/env.example` | Environment variable template |
+
+### Enabling Push Notifications (Optional)
+
+To enable Web Push notifications on the production server:
+
+1. **Generate VAPID keys** (on server or locally):
+```bash
+cd /opt/photo_share
+./bin/photo_share eval ':crypto.generate_key(:ecdh, :prime256v1) |> then(fn {pub, priv} -> IO.puts("VAPID_PUBLIC_KEY=#{Base.url_encode64(pub, padding: false)}"); IO.puts("VAPID_PRIVATE_KEY=#{Base.url_encode64(priv, padding: false)}") end)'
+```
+
+2. **Add to `/opt/photo_share/.env`**:
+```bash
+VAPID_PUBLIC_KEY=<generated public key>
+VAPID_PRIVATE_KEY=<generated private key>
+VAPID_SUBJECT=mailto:jonathan@kutscher.club
+```
+
+3. **Restart the service**:
+```bash
+systemctl restart photo_share
+```
 
 > ⚠️ **Never commit actual secrets to the repository.** The values in this README are examples/defaults only.
 

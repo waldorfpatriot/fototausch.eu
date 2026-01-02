@@ -30,6 +30,7 @@ defmodule PhotoShareWeb.AdminLive do
      |> assign(:total_storage, total_storage)
      |> assign(:album_count, length(albums))
      |> assign(:confirm_delete, nil)
+     |> assign(:confirm_delete_photo, nil)
      |> assign(:storage_mode, Storage.storage_mode())
      |> assign(:synced_count, Albums.count_synced_photos())
      |> assign(:unsynced_count, Albums.count_unsynced_photos())
@@ -136,6 +137,50 @@ defmodule PhotoShareWeb.AdminLive do
   @impl true
   def handle_event("copy_link", _params, socket) do
     {:noreply, put_flash(socket, :info, "Link copied to clipboard!")}
+  end
+
+  @impl true
+  def handle_event("confirm_delete_photo", %{"uuid" => uuid}, socket) do
+    {:noreply, assign(socket, :confirm_delete_photo, uuid)}
+  end
+
+  @impl true
+  def handle_event("cancel_delete_photo", _params, socket) do
+    {:noreply, assign(socket, :confirm_delete_photo, nil)}
+  end
+
+  @impl true
+  def handle_event("delete_photo", %{"uuid" => uuid}, socket) do
+    case Albums.get_photo_by_uuid(uuid) do
+      nil ->
+        {:noreply,
+         socket
+         |> assign(:confirm_delete_photo, nil)
+         |> put_flash(:error, "Photo not found")}
+
+      photo ->
+        case Albums.delete_photo_with_files(photo) do
+          {:ok, _} ->
+            photos_with_sync = Albums.list_all_photos_with_sync()
+            albums = Albums.list_albums_with_stats()
+
+            {:noreply,
+             socket
+             |> assign(:photos_with_sync, photos_with_sync)
+             |> assign(:albums, albums)
+             |> assign(:total_storage, Albums.total_storage_used())
+             |> assign(:synced_count, Albums.count_synced_photos())
+             |> assign(:unsynced_count, Albums.count_unsynced_photos())
+             |> assign(:confirm_delete_photo, nil)
+             |> put_flash(:info, "Photo deleted successfully")}
+
+          {:error, _} ->
+            {:noreply,
+             socket
+             |> assign(:confirm_delete_photo, nil)
+             |> put_flash(:error, "Failed to delete photo")}
+        end
+    end
   end
 
   @spec format_file_size(non_neg_integer() | nil) :: String.t()
@@ -544,6 +589,7 @@ defmodule PhotoShareWeb.AdminLive do
                       <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Size</th>
                       <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Sync Status</th>
                       <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Synced At</th>
+                      <th class="px-6 py-4 text-right text-xs font-semibold text-slate-400 uppercase tracking-wider">Actions</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-white/5">
@@ -592,6 +638,36 @@ defmodule PhotoShareWeb.AdminLive do
                             </span>
                           <% else %>
                             <span class="text-sm text-slate-500">—</span>
+                          <% end %>
+                        </td>
+                        <td class="px-6 py-4 text-right">
+                          <%= if @confirm_delete_photo == photo.uuid do %>
+                            <div class="flex items-center justify-end gap-2">
+                              <button
+                                phx-click="cancel_delete_photo"
+                                class="px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 rounded-lg transition-colors"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                phx-click="delete_photo"
+                                phx-value-uuid={photo.uuid}
+                                class="px-3 py-1.5 text-xs font-medium text-white bg-red-500 hover:bg-red-600 rounded-lg transition-colors"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          <% else %>
+                            <button
+                              phx-click="confirm_delete_photo"
+                              phx-value-uuid={photo.uuid}
+                              class="p-2 rounded-lg bg-white/5 hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition-colors"
+                              title="Delete photo"
+                            >
+                              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+                              </svg>
+                            </button>
                           <% end %>
                         </td>
                       </tr>

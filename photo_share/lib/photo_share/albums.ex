@@ -274,11 +274,39 @@ defmodule PhotoShare.Albums do
   end
 
   @doc """
-  Deletes a photo.
+  Deletes a photo record only (without files).
   """
   @spec delete_photo(Photo.t()) :: {:ok, Photo.t()} | {:error, Ecto.Changeset.t()}
   def delete_photo(%Photo{} = photo) do
     Repo.delete(photo)
+  end
+
+  @doc """
+  Deletes a photo and all its associated files (local and remote).
+  """
+  @spec delete_photo_with_files(Photo.t()) :: {:ok, Photo.t()} | {:error, term()}
+  def delete_photo_with_files(%Photo{} = photo) do
+    alias PhotoShare.Media.RemoteStorage
+
+    extension = Photo.extension(photo)
+
+    # Delete local files (original, thumbnail, preview)
+    Storage.delete_photo_files(photo.album_id, photo.uuid, extension)
+
+    # Delete remote files if synced (original and thumbnail)
+    if photo.storage_type in ["remote", "both"] do
+      # Delete original
+      if photo.remote_path do
+        RemoteStorage.delete(photo.remote_path)
+      end
+
+      # Delete thumbnail (follows same naming convention as sync worker)
+      thumbnail_remote_path = RemoteStorage.thumbnail_remote_path(photo.album_id, photo.uuid)
+      RemoteStorage.delete(thumbnail_remote_path)
+    end
+
+    # Delete database record
+    delete_photo(photo)
   end
 
   # ============================================================================
