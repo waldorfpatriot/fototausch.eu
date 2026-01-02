@@ -831,22 +831,21 @@ defmodule PhotoShareWeb.AlbumLive do
           <div
             id={"lightbox-image-#{@lightbox_photo.uuid}"}
             phx-hook="ProgressiveImage"
-            class="relative flex items-center justify-center"
-            style="max-width: calc(100vw - 120px); max-height: calc(100vh - 120px);"
+            class="relative w-full h-full flex items-center justify-center px-16 py-20"
           >
             <!-- Blurred thumbnail placeholder (shown immediately) -->
             <img
               src={~p"/photos/#{@lightbox_photo.uuid}/thumb"}
               alt=""
               class="max-w-full max-h-full object-contain transition-opacity duration-300"
-              style="filter: blur(20px); transform: scale(1.02);"
+              style="filter: blur(20px); transform: scale(1.05);"
               data-placeholder="true"
             />
             <!-- High-quality preview (loads on top) -->
             <img
               src={~p"/photos/#{@lightbox_photo.uuid}/preview"}
               alt={@lightbox_photo.original_filename}
-              class="absolute inset-0 w-full h-full object-contain opacity-0 transition-opacity duration-500"
+              class="absolute inset-0 w-full h-full object-contain opacity-0 transition-opacity duration-500 px-16 py-20"
               data-preview="true"
             />
           </div>
