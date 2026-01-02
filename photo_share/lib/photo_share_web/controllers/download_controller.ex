@@ -1,6 +1,7 @@
 defmodule PhotoShareWeb.DownloadController do
   @moduledoc """
   Handles downloading photos from albums as ZIP archives.
+  Supports fetching from Hetzner Storage Box when local files are not available.
   """
 
   use PhotoShareWeb, :controller
@@ -9,7 +10,7 @@ defmodule PhotoShareWeb.DownloadController do
 
   alias PhotoShare.Albums
   alias PhotoShare.Albums.Photo
-  alias PhotoShare.Media.Storage
+  alias PhotoShare.Media.{Storage, RemoteStorage}
 
   @spec download(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def download(conn, %{"slug" => slug} = params) do
@@ -84,47 +85,115 @@ defmodule PhotoShareWeb.DownloadController do
   defp stream_zip(conn, album_slug, photos) do
     filename = "#{album_slug}-photos.zip"
 
+    # Fetch file contents (local or remote) for each photo
     entries =
       photos
       |> Enum.with_index(1)
-      |> Enum.map(&build_zip_entry/1)
-      |> Enum.filter(&file_exists?/1)
+      |> Enum.map(&prepare_zip_entry/1)
+      |> Enum.filter(&match?({:ok, _}, &1))
+      |> Enum.map(fn {:ok, entry} -> entry end)
 
-    case build_zip_binary(entries) do
-      {:ok, zip_binary} ->
-        conn
-        |> put_resp_content_type("application/zip")
-        |> put_resp_header("content-disposition", ~s(attachment; filename="#{filename}"))
-        |> put_resp_header("content-length", Integer.to_string(byte_size(zip_binary)))
-        |> send_resp(200, zip_binary)
+    if entries == [] do
+      conn
+      |> put_status(:not_found)
+      |> text("No photos available for download")
+    else
+      case build_zip_binary(entries) do
+        {:ok, zip_binary} ->
+          conn
+          |> put_resp_content_type("application/zip")
+          |> put_resp_header("content-disposition", ~s(attachment; filename="#{filename}"))
+          |> put_resp_header("content-length", Integer.to_string(byte_size(zip_binary)))
+          |> send_resp(200, zip_binary)
 
-      {:error, reason} ->
-        Logger.error("Failed to build ZIP archive: #{inspect(reason)}")
+        {:error, reason} ->
+          Logger.error("Failed to build ZIP archive: #{inspect(reason)}")
 
-        conn
-        |> put_status(:internal_server_error)
-        |> text("Failed to create download archive")
+          conn
+          |> put_status(:internal_server_error)
+          |> text("Failed to create download archive")
+      end
     end
   end
 
-  @spec build_zip_entry({Photo.t(), pos_integer()}) :: {String.t(), String.t()}
-  defp build_zip_entry({photo, index}) do
+  # Prepare a zip entry by fetching file content (local or remote)
+  @spec prepare_zip_entry({Photo.t(), pos_integer()}) :: {:ok, {String.t(), binary()}} | {:error, term()}
+  defp prepare_zip_entry({photo, index}) do
     extension = Photo.extension(photo)
-    source_path = Storage.original_path(photo.album_id, photo.uuid, extension)
+    local_path = Storage.original_path(photo.album_id, photo.uuid, extension)
     zip_filename = generate_zip_filename(photo, index)
-    {zip_filename, source_path}
+
+    case get_file_content(photo, local_path) do
+      {:ok, content} ->
+        {:ok, {zip_filename, content}}
+
+      {:error, reason} ->
+        Logger.warning("Failed to get content for photo #{photo.uuid}: #{inspect(reason)}")
+        {:error, reason}
+    end
   end
 
-  @spec file_exists?({String.t(), String.t()}) :: boolean()
-  defp file_exists?({_name, path}), do: Storage.file_exists?(path)
+  # Get file content: try local first, then remote if available
+  @spec get_file_content(Photo.t(), String.t()) :: {:ok, binary()} | {:error, term()}
+  defp get_file_content(photo, local_path) do
+    case File.read(local_path) do
+      {:ok, content} ->
+        {:ok, content}
 
-  @spec build_zip_binary([{String.t(), String.t()}]) :: {:ok, binary()} | {:error, term()}
+      {:error, :enoent} ->
+        # Local file missing, try to fetch from remote
+        fetch_from_remote(photo)
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  # Fetch from remote storage if photo is synced
+  @spec fetch_from_remote(Photo.t()) :: {:ok, binary()} | {:error, term()}
+  defp fetch_from_remote(photo) do
+    if Storage.remote_enabled?() and photo.synced_at do
+      extension = Photo.extension(photo)
+      remote_path = RemoteStorage.original_remote_path(photo.album_id, photo.uuid, extension)
+
+      Logger.info("Fetching photo #{photo.uuid} from remote storage")
+
+      case RemoteStorage.read(remote_path) do
+        {:ok, content} ->
+          # Optionally cache locally for future requests
+          cache_locally(photo, content)
+          {:ok, content}
+
+        {:error, reason} ->
+          Logger.error("Failed to fetch from remote: #{inspect(reason)}")
+          {:error, {:remote_fetch_failed, reason}}
+      end
+    else
+      {:error, :not_synced}
+    end
+  end
+
+  # Cache fetched content locally (best effort, don't fail if caching fails)
+  defp cache_locally(photo, content) do
+    extension = Photo.extension(photo)
+    local_path = Storage.original_path(photo.album_id, photo.uuid, extension)
+
+    with :ok <- File.mkdir_p(Path.dirname(local_path)),
+         :ok <- File.write(local_path, content) do
+      Logger.debug("Cached photo #{photo.uuid} locally")
+    else
+      {:error, reason} ->
+        Logger.warning("Failed to cache photo locally: #{inspect(reason)}")
+    end
+  end
+
+  @spec build_zip_binary([{String.t(), binary()}]) :: {:ok, binary()} | {:error, term()}
   defp build_zip_binary(entries) do
     try do
       zip_binary =
         entries
-        |> Enum.map(fn {name, path} ->
-          Zstream.entry(name, File.stream!(path, [], 2048))
+        |> Enum.map(fn {name, content} ->
+          Zstream.entry(name, [content])
         end)
         |> Zstream.zip()
         |> Enum.to_list()

@@ -202,20 +202,32 @@ Hooks.FastUploadPreview = {
 Hooks.PushSubscription = {
   mounted() {
     this.albumId = this.el.dataset.albumId
+    console.log('[Push] Hook mounted for album:', this.albumId)
     
     // Check if push is supported
     if (!PushNotifications.isSupported()) {
-      this.el.style.display = 'none'
+      console.log('[Push] Push notifications not supported on this browser')
+      // Show disabled button with tooltip instead of hiding
+      this.el.disabled = true
+      this.el.classList.add('opacity-30', 'cursor-not-allowed')
+      this.el.title = 'Push notifications not supported in this browser'
       return
     }
     
     // Register service worker early
-    PushNotifications.registerServiceWorker().catch(err => {
-      console.warn('[Push] Service worker registration failed:', err)
-    })
-    
-    // Check initial subscription status
-    this.checkSubscriptionStatus()
+    PushNotifications.registerServiceWorker()
+      .then(() => {
+        console.log('[Push] Service worker ready')
+        // Check initial subscription status after SW is ready
+        this.checkSubscriptionStatus()
+      })
+      .catch(err => {
+        console.error('[Push] Service worker registration failed:', err)
+        // Show as disabled if SW fails
+        this.el.disabled = true
+        this.el.classList.add('opacity-30', 'cursor-not-allowed')
+        this.el.title = 'Could not initialize notifications'
+      })
     
     // Handle toggle click
     this.el.addEventListener("click", () => this.toggleSubscription())

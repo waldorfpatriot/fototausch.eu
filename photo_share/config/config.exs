@@ -70,6 +70,18 @@ config :photo_share, Oban,
     storage_sync: 5,           # Queue for syncing to Storage Box
     preview_generation: 3,     # Queue for generating preview images
     push_notifications: 2      # Queue for sending push notifications
+  ],
+  plugins: [
+    # Prune completed/cancelled/discarded jobs older than 7 days
+    {Oban.Plugins.Pruner, max_age: 60 * 60 * 24 * 7},
+    # Scheduled cron jobs
+    {Oban.Plugins.Cron,
+     crontab: [
+       # Sync unsynced photos to Hetzner every 10 minutes
+       {"*/10 * * * *", PhotoShare.Workers.ScheduledSyncWorker},
+       # Cleanup local files for synced photos every hour
+       {"0 * * * *", PhotoShare.Workers.LocalCleanupWorker}
+     ]}
   ]
 
 # Hammer rate limiting backend (ETS for single-node, use Redis for multi-node)
@@ -84,6 +96,15 @@ config :photo_share, :storage,
     enabled: true,
     max_size_gb: 10,
     ttl_hours: 1
+  ],
+  # Cleanup configuration for hybrid/remote mode
+  # Only deletes local originals when uploads folder exceeds size limit
+  cleanup: [
+    enabled: true,
+    # Start cleanup when uploads folder exceeds this size (GB)
+    max_size_gb: 5,
+    # Delete oldest synced originals until folder is below this size (GB)
+    target_size_gb: 3
   ]
 
 # Admin password - MUST be set via environment variable in production
@@ -97,6 +118,14 @@ config :photo_share, :vapid,
   public_key: System.get_env("VAPID_PUBLIC_KEY"),
   private_key: System.get_env("VAPID_PRIVATE_KEY"),
   subject: System.get_env("VAPID_SUBJECT", "mailto:jonathan@kutscher.club")
+
+# web_push_encryption library config (set at runtime if VAPID keys are provided)
+if System.get_env("VAPID_PUBLIC_KEY") && System.get_env("VAPID_PRIVATE_KEY") do
+  config :web_push_encryption, :vapid_details,
+    subject: System.get_env("VAPID_SUBJECT", "mailto:jonathan@kutscher.club"),
+    public_key: System.get_env("VAPID_PUBLIC_KEY"),
+    private_key: System.get_env("VAPID_PRIVATE_KEY")
+end
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.

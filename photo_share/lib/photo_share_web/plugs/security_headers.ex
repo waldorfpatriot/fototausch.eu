@@ -33,7 +33,8 @@ defmodule PhotoShareWeb.Plugs.SecurityHeaders do
       "style-src 'self' 'unsafe-inline'",   # Required for Tailwind
       "img-src 'self' data: blob:",         # Allow image previews
       "font-src 'self'",
-      "connect-src 'self' wss: ws:",        # WebSocket for LiveView
+      "connect-src 'self' wss: ws: https://fcm.googleapis.com",  # WebSocket + FCM for push
+      "worker-src 'self'",                  # Allow service workers
       "frame-ancestors 'self'",
       "base-uri 'self'",
       "form-action 'self'"

@@ -58,6 +58,15 @@ config :photo_share, :storage,
     enabled: true,
     max_size_gb: System.get_env("CACHE_MAX_SIZE_GB", "10") |> String.to_integer(),
     ttl_hours: System.get_env("CACHE_TTL_HOURS", "1") |> String.to_integer()
+  ],
+  # Cleanup configuration - deletes local originals when storage exceeds limit
+  # Only active in hybrid/remote mode; files are fetched from Hetzner on-demand
+  cleanup: [
+    enabled: System.get_env("CLEANUP_ENABLED", "true") == "true",
+    # Start cleanup when uploads folder exceeds this size (GB)
+    max_size_gb: System.get_env("CLEANUP_MAX_SIZE_GB", "5") |> String.to_integer(),
+    # Delete oldest synced originals until folder is below this size (GB)
+    target_size_gb: System.get_env("CLEANUP_TARGET_SIZE_GB", "3") |> String.to_integer()
   ]
 
 # ============================================================================
@@ -138,9 +147,17 @@ if config_env() == :prod do
   vapid_subject = System.get_env("VAPID_SUBJECT")
 
   if vapid_public && vapid_private do
+    vapid_sub = vapid_subject || "mailto:jonathan@kutscher.club"
+
     config :photo_share, :vapid,
       public_key: vapid_public,
       private_key: vapid_private,
-      subject: vapid_subject || "mailto:jonathan@kutscher.club"
+      subject: vapid_sub
+
+    # Configure web_push_encryption library
+    config :web_push_encryption, :vapid_details,
+      subject: vapid_sub,
+      public_key: vapid_public,
+      private_key: vapid_private
   end
 end

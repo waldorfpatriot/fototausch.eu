@@ -21,7 +21,7 @@ defmodule PhotoShare.Notifications.WebPush do
   """
   @spec send(PushSubscription.t(), String.t(), String.t()) :: push_result()
   def send(%PushSubscription{} = subscription, title, body) do
-    with {:ok, vapid_config} <- get_vapid_config() do
+    with {:ok, _vapid_config} <- get_vapid_config() do
       payload = build_payload(title, body, subscription.album_id)
 
       subscription_info = %{
@@ -32,7 +32,8 @@ defmodule PhotoShare.Notifications.WebPush do
         }
       }
 
-      case WebPushEncryption.send_web_push(payload, subscription_info, vapid_config) do
+      # Pass nil for auth_token to use VAPID headers (configured via :web_push_encryption app config)
+      case WebPushEncryption.send_web_push(payload, subscription_info, nil) do
         {:ok, %{status_code: status}} when status in 200..299 ->
           Logger.debug("Push notification sent successfully to #{subscription.endpoint}")
           :ok

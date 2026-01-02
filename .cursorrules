@@ -1,5 +1,9 @@
 # Cursor Rules
 
+## version control
+
+- before changing ask if the version controll is up to date  
+
 ## Documentation
 
 - Always document everything in @README.md
@@ -24,3 +28,5 @@
   3. Give the chance to review/change the plan before implementation
 
 - If you are a new agent or contributor, consult the README.md in the project root for project overview, setup, and guidelines before taking further actions.
+
+- check if server is running before restarting it

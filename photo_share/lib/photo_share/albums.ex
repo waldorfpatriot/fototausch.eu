@@ -381,6 +381,33 @@ defmodule PhotoShare.Albums do
   end
 
   @doc """
+  Lists photos that have been synced to remote storage before a given datetime.
+  Used for cleanup of local files after sync.
+  """
+  @spec list_synced_photos_before(DateTime.t()) :: [Photo.t()]
+  def list_synced_photos_before(cutoff) do
+    Photo
+    |> where([p], p.storage_type in ["both", "remote"])
+    |> where([p], not is_nil(p.synced_at))
+    |> where([p], p.synced_at < ^cutoff)
+    |> order_by([p], asc: p.synced_at)
+    |> Repo.all()
+  end
+
+  @doc """
+  Lists all synced photos, ordered by sync date (oldest first).
+  Used for cleanup when disk space runs low.
+  """
+  @spec list_synced_photos_oldest_first() :: [Photo.t()]
+  def list_synced_photos_oldest_first do
+    Photo
+    |> where([p], p.storage_type in ["both", "remote"])
+    |> where([p], not is_nil(p.synced_at))
+    |> order_by([p], asc: p.synced_at)
+    |> Repo.all()
+  end
+
+  @doc """
   Lists all photos with sync status information.
   Returns photos with preloaded album and uploader.
   """

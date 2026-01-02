@@ -57,6 +57,12 @@ Just create an album and share the link. Recipients can view and contribute with
 - **Background processing**: Preview images pre-generated via Oban during server idle time
 - **Fast uploads**: Icon-based file list avoids reading large files for thumbnails
 
+### Automatic Storage Management
+- **Scheduled sync**: Photos automatically synced to Hetzner Storage Box every 10 minutes
+- **Smart cleanup**: Local originals deleted when storage exceeds 5GB (oldest synced first)
+- **On-demand fetching**: Deleted originals fetched from Hetzner when downloading
+- **Configurable thresholds**: Set max/target storage size in config
+
 ## 🛠 Tech Stack
 
 - **[Phoenix 1.7+](https://www.phoenixframework.org/)** with LiveView
@@ -125,6 +131,10 @@ STORAGE_MODE=hybrid
 STORAGE_BOX_HOST=u525698.your-storagebox.de
 STORAGE_BOX_USER=u525698
 STORAGE_BOX_KEY_PATH=~/.ssh/hetzner_storage_box
+
+# Storage Cleanup (optional, defaults shown)
+# CLEANUP_MAX_SIZE_GB=5      # Start cleanup when uploads exceed this
+# CLEANUP_TARGET_SIZE_GB=3   # Delete until below this size
 
 # Push Notifications (optional)
 # Generate with: mix run -e 'WebPushEncryption.Gen.vapid_key() |> IO.inspect()'
