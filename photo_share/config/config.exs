@@ -62,6 +62,9 @@ config :logger, :console,
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 
+# Configure Gettext default locale to German
+config :photo_share, PhotoShareWeb.Gettext, default_locale: "de"
+
 # Oban configuration for background jobs
 config :photo_share, Oban,
   repo: PhotoShare.Repo,

@@ -25,7 +25,7 @@ defmodule PhotoShareWeb.AdminLive do
 
     {:ok,
      socket
-     |> assign(:page_title, "Manage Albums")
+     |> assign(:page_title, gettext("Alben verwalten"))
      |> assign(:albums, albums)
      |> assign(:total_storage, total_storage)
      |> assign(:album_count, length(albums))
@@ -67,7 +67,7 @@ defmodule PhotoShareWeb.AdminLive do
      |> assign(:synced_count, Albums.count_synced_photos())
      |> assign(:unsynced_count, Albums.count_unsynced_photos())
      |> assign(:photos_with_sync, Albums.list_all_photos_with_sync())
-     |> put_flash(:info, "Refreshing sync status...")}
+     |> put_flash(:info, gettext("Sync-Status wird aktualisiert..."))}
   end
 
   @impl true
@@ -76,17 +76,17 @@ defmodule PhotoShareWeb.AdminLive do
       {:ok, count} when count > 0 ->
         {:noreply,
          socket
-         |> put_flash(:info, "Started syncing #{count} photos to Storage Box")}
+         |> put_flash(:info, gettext("Synchronisierung von %{count} Fotos zur Storage Box gestartet", count: count))}
 
       {:ok, 0} ->
         {:noreply,
          socket
-         |> put_flash(:info, "All photos are already synced!")}
+         |> put_flash(:info, gettext("Alle Fotos sind bereits synchronisiert!"))}
 
       {:error, reason} ->
         {:noreply,
          socket
-         |> put_flash(:error, "Failed to start sync: #{inspect(reason)}")}
+         |> put_flash(:error, gettext("Sync konnte nicht gestartet werden: %{reason}", reason: inspect(reason)))}
     end
   end
 
@@ -106,7 +106,7 @@ defmodule PhotoShareWeb.AdminLive do
 
     case Albums.get_album(album_id) do
       nil ->
-        {:noreply, put_flash(socket, :error, "Album not found")}
+        {:noreply, put_flash(socket, :error, gettext("Album nicht gefunden"))}
 
       album ->
         case Albums.delete_album(album) do
@@ -123,20 +123,20 @@ defmodule PhotoShareWeb.AdminLive do
              |> assign(:synced_count, Albums.count_synced_photos())
              |> assign(:unsynced_count, Albums.count_unsynced_photos())
              |> assign(:photos_with_sync, Albums.list_all_photos_with_sync())
-             |> put_flash(:info, "Album deleted successfully")}
+             |> put_flash(:info, gettext("Album erfolgreich gelöscht"))}
 
           {:error, _} ->
             {:noreply,
              socket
              |> assign(:confirm_delete, nil)
-             |> put_flash(:error, "Failed to delete album")}
+             |> put_flash(:error, gettext("Album konnte nicht gelöscht werden"))}
         end
     end
   end
 
   @impl true
   def handle_event("copy_link", _params, socket) do
-    {:noreply, put_flash(socket, :info, "Link copied to clipboard!")}
+    {:noreply, put_flash(socket, :info, gettext("Link in die Zwischenablage kopiert!"))}
   end
 
   @impl true
@@ -156,7 +156,7 @@ defmodule PhotoShareWeb.AdminLive do
         {:noreply,
          socket
          |> assign(:confirm_delete_photo, nil)
-         |> put_flash(:error, "Photo not found")}
+         |> put_flash(:error, gettext("Foto nicht gefunden"))}
 
       photo ->
         case Albums.delete_photo_with_files(photo) do
@@ -172,13 +172,13 @@ defmodule PhotoShareWeb.AdminLive do
              |> assign(:synced_count, Albums.count_synced_photos())
              |> assign(:unsynced_count, Albums.count_unsynced_photos())
              |> assign(:confirm_delete_photo, nil)
-             |> put_flash(:info, "Photo deleted successfully")}
+             |> put_flash(:info, gettext("Foto erfolgreich gelöscht"))}
 
           {:error, _} ->
             {:noreply,
              socket
              |> assign(:confirm_delete_photo, nil)
-             |> put_flash(:error, "Failed to delete photo")}
+             |> put_flash(:error, gettext("Foto konnte nicht gelöscht werden"))}
         end
     end
   end
@@ -199,7 +199,14 @@ defmodule PhotoShareWeb.AdminLive do
 
   @spec format_date(DateTime.t()) :: String.t()
   defp format_date(datetime) do
-    Calendar.strftime(datetime, "%b %d, %Y")
+    # Use German month names
+    month_names = %{
+      1 => gettext("Jan"), 2 => gettext("Feb"), 3 => gettext("Mär"), 4 => gettext("Apr"),
+      5 => gettext("Mai"), 6 => gettext("Jun"), 7 => gettext("Jul"), 8 => gettext("Aug"),
+      9 => gettext("Sep"), 10 => gettext("Okt"), 11 => gettext("Nov"), 12 => gettext("Dez")
+    }
+    month = Map.get(month_names, datetime.month, "#{datetime.month}")
+    "#{month} #{datetime.day}, #{datetime.year}"
   end
 
   @spec format_relative_time(DateTime.t()) :: String.t()
@@ -207,23 +214,23 @@ defmodule PhotoShareWeb.AdminLive do
     diff = DateTime.diff(DateTime.utc_now(), datetime, :second)
 
     cond do
-      diff < 60 -> "just now"
-      diff < 3600 -> "#{div(diff, 60)} min ago"
-      diff < 86400 -> "#{div(diff, 3600)} hours ago"
-      diff < 604_800 -> "#{div(diff, 86400)} days ago"
+      diff < 60 -> gettext("gerade eben")
+      diff < 3600 -> gettext("vor %{count} Min", count: div(diff, 60))
+      diff < 86400 -> gettext("vor %{count} Std", count: div(diff, 3600))
+      diff < 604_800 -> gettext("vor %{count} Tag(en)", count: div(diff, 86400))
       true -> format_date(datetime)
     end
   end
 
-  defp storage_mode_label(:local), do: "Local Only"
-  defp storage_mode_label(:hybrid), do: "Hybrid (Local + Remote)"
-  defp storage_mode_label(:remote), do: "Remote Only"
-  defp storage_mode_label(_), do: "Unknown"
+  defp storage_mode_label(:local), do: gettext("Nur Lokal")
+  defp storage_mode_label(:hybrid), do: gettext("Hybrid (Lokal + Remote)")
+  defp storage_mode_label(:remote), do: gettext("Nur Remote")
+  defp storage_mode_label(_), do: gettext("Unbekannt")
 
-  defp sync_status_badge("both"), do: {"Synced", "bg-emerald-500/20 text-emerald-400 border-emerald-500/30"}
-  defp sync_status_badge("remote"), do: {"Remote", "bg-blue-500/20 text-blue-400 border-blue-500/30"}
-  defp sync_status_badge("local"), do: {"Local", "bg-amber-500/20 text-amber-400 border-amber-500/30"}
-  defp sync_status_badge(_), do: {"Pending", "bg-slate-500/20 text-slate-400 border-slate-500/30"}
+  defp sync_status_badge("both"), do: {gettext("Synchronisiert"), "bg-emerald-500/20 text-emerald-400 border-emerald-500/30"}
+  defp sync_status_badge("remote"), do: {gettext("Remote"), "bg-blue-500/20 text-blue-400 border-blue-500/30"}
+  defp sync_status_badge("local"), do: {gettext("Lokal"), "bg-amber-500/20 text-amber-400 border-amber-500/30"}
+  defp sync_status_badge(_), do: {gettext("Ausstehend"), "bg-slate-500/20 text-slate-400 border-slate-500/30"}
 
   @impl true
   def render(assigns) do
@@ -272,7 +279,7 @@ defmodule PhotoShareWeb.AdminLive do
         <!-- Header -->
         <header class="border-b border-white/5 bg-slate-900/50 backdrop-blur-xl">
           <div class="max-w-7xl mx-auto px-6 py-5 flex items-center justify-between">
-            <h1 class="text-xl font-semibold text-white tracking-tight">Album Management</h1>
+            <h1 class="text-xl font-semibold text-white tracking-tight"><%= gettext("Albumverwaltung") %></h1>
             <div class="flex items-center gap-3">
               <a
                 href="/admin/logout"
@@ -280,7 +287,7 @@ defmodule PhotoShareWeb.AdminLive do
                 data-csrf={Phoenix.Controller.get_csrf_token()}
                 class="px-3 py-2 text-sm font-medium text-slate-400 hover:text-white bg-white/5 hover:bg-white/10 rounded-lg transition-colors"
               >
-                Logout
+                <%= gettext("Abmelden") %>
               </a>
               <.burger_menu current_page={:admin} />
             </div>
@@ -298,8 +305,8 @@ defmodule PhotoShareWeb.AdminLive do
                   </svg>
                 </div>
                 <div>
-                  <h2 class="text-lg font-semibold text-white">Hetzner Storage Box</h2>
-                  <p class="text-sm text-slate-400">Mode: <%= storage_mode_label(@storage_mode) %></p>
+                  <h2 class="text-lg font-semibold text-white"><%= gettext("Hetzner Storage Box") %></h2>
+                  <p class="text-sm text-slate-400"><%= gettext("Modus:") %> <%= storage_mode_label(@storage_mode) %></p>
                 </div>
               </div>
               <div class="flex items-center gap-2">
@@ -307,18 +314,18 @@ defmodule PhotoShareWeb.AdminLive do
                   <button
                     phx-click="start_sync"
                     class="px-3 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 hover:text-emerald-300 transition-colors text-sm font-medium flex items-center gap-2"
-                    title="Start syncing unsynced photos"
+                    title={gettext("Nicht synchronisierte Fotos synchronisieren")}
                   >
                     <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
                     </svg>
-                    Sync All
+                    <%= gettext("Alle synchronisieren") %>
                   </button>
                 <% end %>
                 <button
                   phx-click="refresh_status"
                   class="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
-                  title="Refresh status"
+                  title={gettext("Status aktualisieren")}
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" class={"w-5 h-5 #{if @connection_status == :checking, do: "animate-spin"}"} fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
@@ -330,43 +337,43 @@ defmodule PhotoShareWeb.AdminLive do
             <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <!-- Connection Status -->
               <div class="p-4 rounded-xl bg-white/5 border border-white/5">
-                <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">Connection</p>
+                <p class="text-xs text-slate-500 uppercase tracking-wider mb-1"><%= gettext("Verbindung") %></p>
                 <div class="flex items-center gap-2">
                   <%= case @connection_status do %>
                     <% :connected -> %>
                       <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                      <span class="text-emerald-400 font-medium">Connected</span>
+                      <span class="text-emerald-400 font-medium"><%= gettext("Verbunden") %></span>
                     <% :disconnected -> %>
                       <span class="w-2 h-2 rounded-full bg-red-400"></span>
-                      <span class="text-red-400 font-medium">Disconnected</span>
+                      <span class="text-red-400 font-medium"><%= gettext("Getrennt") %></span>
                     <% :disabled -> %>
                       <span class="w-2 h-2 rounded-full bg-slate-500"></span>
-                      <span class="text-slate-400 font-medium">Disabled</span>
+                      <span class="text-slate-400 font-medium"><%= gettext("Deaktiviert") %></span>
                     <% :checking -> %>
                       <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                      <span class="text-amber-400 font-medium">Checking...</span>
+                      <span class="text-amber-400 font-medium"><%= gettext("Prüfe...") %></span>
                     <% _ -> %>
                       <span class="w-2 h-2 rounded-full bg-slate-500"></span>
-                      <span class="text-slate-400 font-medium">Unknown</span>
+                      <span class="text-slate-400 font-medium"><%= gettext("Unbekannt") %></span>
                   <% end %>
                 </div>
               </div>
 
               <!-- Synced Files -->
               <div class="p-4 rounded-xl bg-white/5 border border-white/5">
-                <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">Synced</p>
+                <p class="text-xs text-slate-500 uppercase tracking-wider mb-1"><%= gettext("Synchronisiert") %></p>
                 <p class="text-xl font-bold text-emerald-400"><%= @synced_count %></p>
               </div>
 
               <!-- Pending Sync -->
               <div class="p-4 rounded-xl bg-white/5 border border-white/5">
-                <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">Pending Sync</p>
+                <p class="text-xs text-slate-500 uppercase tracking-wider mb-1"><%= gettext("Ausstehend") %></p>
                 <p class="text-xl font-bold text-amber-400"><%= @unsynced_count %></p>
               </div>
 
               <!-- Sync Progress -->
               <div class="p-4 rounded-xl bg-white/5 border border-white/5">
-                <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">Progress</p>
+                <p class="text-xs text-slate-500 uppercase tracking-wider mb-1"><%= gettext("Fortschritt") %></p>
                 <% total = @synced_count + @unsynced_count %>
                 <% percentage = if total > 0, do: round(@synced_count / total * 100), else: 100 %>
                 <div class="flex items-center gap-2">
@@ -386,14 +393,14 @@ defmodule PhotoShareWeb.AdminLive do
               phx-value-tab="albums"
               class={"px-4 py-2 rounded-lg font-medium transition-colors #{if @active_tab == :albums, do: "bg-indigo-500 text-white", else: "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"}"}
             >
-              Albums (<%= @album_count %>)
+              Alben (<%= @album_count %>)
             </button>
             <button
               phx-click="switch_tab"
               phx-value-tab="files"
               class={"px-4 py-2 rounded-lg font-medium transition-colors #{if @active_tab == :files, do: "bg-indigo-500 text-white", else: "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"}"}
             >
-              Files (<%= length(@photos_with_sync) %>)
+              <%= gettext("Dateien") %> (<%= length(@photos_with_sync) %>)
             </button>
           </div>
 
@@ -407,7 +414,7 @@ defmodule PhotoShareWeb.AdminLive do
                   </svg>
                 </div>
                 <div>
-                  <p class="text-sm text-slate-400">Total Albums</p>
+                  <p class="text-sm text-slate-400"><%= gettext("Alben gesamt") %></p>
                   <p class="text-2xl font-bold text-white"><%= @album_count %></p>
                 </div>
               </div>
@@ -421,7 +428,7 @@ defmodule PhotoShareWeb.AdminLive do
                   </svg>
                 </div>
                 <div>
-                  <p class="text-sm text-slate-400">Total Photos</p>
+                  <p class="text-sm text-slate-400"><%= gettext("Fotos gesamt") %></p>
                   <p class="text-2xl font-bold text-white"><%= @albums |> Enum.map(& &1.photo_count) |> Enum.sum() %></p>
                 </div>
               </div>
@@ -435,7 +442,7 @@ defmodule PhotoShareWeb.AdminLive do
                   </svg>
                 </div>
                 <div>
-                  <p class="text-sm text-slate-400">Storage Used</p>
+                  <p class="text-sm text-slate-400"><%= gettext("Speicher belegt") %></p>
                   <p class="text-2xl font-bold text-white"><%= format_file_size(@total_storage) %></p>
                 </div>
               </div>
@@ -451,13 +458,13 @@ defmodule PhotoShareWeb.AdminLive do
                   <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
                 </svg>
               </div>
-              <h2 class="text-xl font-semibold text-white mb-2">No albums yet</h2>
-              <p class="text-slate-400 mb-6">Create your first album to get started!</p>
+              <h2 class="text-xl font-semibold text-white mb-2"><%= gettext("Noch keine Alben") %></h2>
+              <p class="text-slate-400 mb-6"><%= gettext("Erstelle dein erstes Album, um loszulegen!") %></p>
               <a
                 href="/"
                 class="px-6 py-3 bg-gradient-to-r from-indigo-500 to-violet-500 text-white font-semibold rounded-xl hover:shadow-lg transition-all"
               >
-                Create Album
+                <%= gettext("Album erstellen") %>
               </a>
             </div>
           <% else %>
@@ -474,8 +481,8 @@ defmodule PhotoShareWeb.AdminLive do
                           </svg>
                         </div>
                         <div>
-                          <p class="text-white font-medium">Delete this album?</p>
-                          <p class="text-sm text-slate-400">This will permanently delete <%= photo_count %> photos (<%= format_file_size(total_size) %>)</p>
+                          <p class="text-white font-medium"><%= gettext("Dieses Album löschen?") %></p>
+                          <p class="text-sm text-slate-400"><%= gettext("Dies löscht dauerhaft %{count} Fotos (%{size})", count: photo_count, size: format_file_size(total_size)) %></p>
                         </div>
                       </div>
                       <div class="flex items-center gap-2">
@@ -483,14 +490,14 @@ defmodule PhotoShareWeb.AdminLive do
                           phx-click="cancel_delete"
                           class="px-4 py-2 text-sm font-medium text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 rounded-lg transition-colors"
                         >
-                          Cancel
+                          <%= gettext("Abbrechen") %>
                         </button>
                         <button
                           phx-click="delete_album"
                           phx-value-id={album.id}
                           class="px-4 py-2 text-sm font-medium text-white bg-red-500 hover:bg-red-600 rounded-lg transition-colors"
                         >
-                          Delete
+                          <%= gettext("Löschen") %>
                         </button>
                       </div>
                     </div>
@@ -508,12 +515,12 @@ defmodule PhotoShareWeb.AdminLive do
                             <p class="text-white font-medium truncate"><%= album.slug %></p>
                             <%= if album.password_hash do %>
                               <span class="flex-shrink-0 px-2 py-0.5 text-xs font-medium text-amber-400 bg-amber-500/10 rounded-md">
-                                🔒 Protected
+                                🔒 <%= gettext("Geschützt") %>
                               </span>
                             <% end %>
                           </div>
                           <div class="flex items-center gap-3 text-sm text-slate-500">
-                            <span><%= photo_count %> photos</span>
+                            <span><%= ngettext("%{count} Foto", "%{count} Fotos", photo_count, count: photo_count) %></span>
                             <span>•</span>
                             <span><%= format_file_size(total_size) %></span>
                             <span>•</span>
@@ -530,7 +537,7 @@ defmodule PhotoShareWeb.AdminLive do
                           id={"copy-link-#{album.id}"}
                           data-clipboard-text={url(~p"/album/#{album.slug}")}
                           class="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
-                          title="Copy link"
+                          title={gettext("Link kopieren")}
                         >
                           <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244" />
@@ -542,7 +549,7 @@ defmodule PhotoShareWeb.AdminLive do
                           href={~p"/album/#{album.slug}"}
                           target="_blank"
                           class="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
-                          title="Open album"
+                          title={gettext("Album öffnen")}
                         >
                           <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
@@ -554,7 +561,7 @@ defmodule PhotoShareWeb.AdminLive do
                           phx-click="confirm_delete"
                           phx-value-id={album.id}
                           class="p-2 rounded-lg bg-white/5 hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition-colors"
-                          title="Delete album"
+                          title={gettext("Album löschen")}
                         >
                           <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
@@ -576,20 +583,20 @@ defmodule PhotoShareWeb.AdminLive do
                     <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
                   </svg>
                 </div>
-                <h2 class="text-xl font-semibold text-white mb-2">No files yet</h2>
-                <p class="text-slate-400">Upload some photos to see them here.</p>
+                <h2 class="text-xl font-semibold text-white mb-2"><%= gettext("Noch keine Dateien") %></h2>
+                <p class="text-slate-400"><%= gettext("Lade einige Fotos hoch, um sie hier zu sehen.") %></p>
               </div>
             <% else %>
               <div class="overflow-hidden rounded-2xl border border-white/5">
                 <table class="w-full">
                   <thead class="bg-white/[0.02]">
                     <tr>
-                      <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">File</th>
-                      <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Album</th>
-                      <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Size</th>
-                      <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Sync Status</th>
-                      <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Synced At</th>
-                      <th class="px-6 py-4 text-right text-xs font-semibold text-slate-400 uppercase tracking-wider">Actions</th>
+                      <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider"><%= gettext("Datei") %></th>
+                      <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider"><%= gettext("Album") %></th>
+                      <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider"><%= gettext("Größe") %></th>
+                      <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider"><%= gettext("Sync-Status") %></th>
+                      <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider"><%= gettext("Synchronisiert") %></th>
+                      <th class="px-6 py-4 text-right text-xs font-semibold text-slate-400 uppercase tracking-wider"><%= gettext("Aktionen") %></th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-white/5">
@@ -647,14 +654,14 @@ defmodule PhotoShareWeb.AdminLive do
                                 phx-click="cancel_delete_photo"
                                 class="px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 rounded-lg transition-colors"
                               >
-                                Cancel
+                                <%= gettext("Abbrechen") %>
                               </button>
                               <button
                                 phx-click="delete_photo"
                                 phx-value-uuid={photo.uuid}
                                 class="px-3 py-1.5 text-xs font-medium text-white bg-red-500 hover:bg-red-600 rounded-lg transition-colors"
                               >
-                                Delete
+                                <%= gettext("Löschen") %>
                               </button>
                             </div>
                           <% else %>
@@ -662,7 +669,7 @@ defmodule PhotoShareWeb.AdminLive do
                               phx-click="confirm_delete_photo"
                               phx-value-uuid={photo.uuid}
                               class="p-2 rounded-lg bg-white/5 hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition-colors"
-                              title="Delete photo"
+                              title={gettext("Foto löschen")}
                             >
                               <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />

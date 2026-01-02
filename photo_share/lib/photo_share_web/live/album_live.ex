@@ -25,13 +25,13 @@ defmodule PhotoShareWeb.AlbumLive do
       {:error, :not_found} ->
         {:ok,
          socket
-         |> put_flash(:error, "Album not found")
+         |> put_flash(:error, gettext("Album nicht gefunden"))
          |> push_navigate(to: ~p"/")}
 
       {:error, :expired} ->
         {:ok,
          socket
-         |> put_flash(:error, "This album has expired")
+         |> put_flash(:error, gettext("Dieses Album ist abgelaufen"))
          |> push_navigate(to: ~p"/")}
     end
   end
@@ -265,7 +265,7 @@ defmodule PhotoShareWeb.AlbumLive do
 
   @impl true
   def handle_event("copy_link", _params, socket) do
-    {:noreply, put_flash(socket, :info, "Link copied to clipboard!")}
+    {:noreply, put_flash(socket, :info, gettext("Link in die Zwischenablage kopiert!"))}
   end
 
   @impl true
@@ -309,12 +309,12 @@ defmodule PhotoShareWeb.AlbumLive do
   # Push Notification Events
   @impl true
   def handle_event("push_subscribed", _params, socket) do
-    {:noreply, put_flash(socket, :info, "You'll be notified when new photos are added!")}
+    {:noreply, put_flash(socket, :info, gettext("Du wirst benachrichtigt, wenn neue Fotos hinzugefügt werden!"))}
   end
 
   @impl true
   def handle_event("push_unsubscribed", _params, socket) do
-    {:noreply, put_flash(socket, :info, "Notifications disabled")}
+    {:noreply, put_flash(socket, :info, gettext("Benachrichtigungen deaktiviert"))}
   end
 
   @impl true
@@ -401,11 +401,11 @@ defmodule PhotoShareWeb.AlbumLive do
 
   @spec build_upload_flash_message(non_neg_integer(), non_neg_integer()) :: String.t()
   defp build_upload_flash_message(success_count, 0) do
-    "#{success_count} photo(s) uploaded successfully!"
+    ngettext("%{count} Foto erfolgreich hochgeladen!", "%{count} Fotos erfolgreich hochgeladen!", success_count, count: success_count)
   end
 
   defp build_upload_flash_message(success_count, failure_count) do
-    "#{success_count} photo(s) uploaded. #{failure_count} failed."
+    gettext("%{success} Foto(s) hochgeladen. %{failure} fehlgeschlagen.", success: success_count, failure: failure_count)
   end
 
   @spec navigate_photo(Phoenix.LiveView.Socket.t(), integer()) :: {:noreply, Phoenix.LiveView.Socket.t()}
@@ -446,11 +446,11 @@ defmodule PhotoShareWeb.AlbumLive do
   end
 
   @spec upload_error_to_string(atom()) :: String.t()
-  defp upload_error_to_string(:too_large), do: "File too large (max 200MB)"
-  defp upload_error_to_string(:not_accepted), do: "Invalid file type"
-  defp upload_error_to_string(:too_many_files), do: "Too many files"
-  defp upload_error_to_string(:external_client_failure), do: "Upload failed"
-  defp upload_error_to_string(_), do: "Upload error - try again"
+  defp upload_error_to_string(:too_large), do: gettext("Datei zu groß (max. 200MB)")
+  defp upload_error_to_string(:not_accepted), do: gettext("Ungültiger Dateityp")
+  defp upload_error_to_string(:too_many_files), do: gettext("Zu viele Dateien")
+  defp upload_error_to_string(:external_client_failure), do: gettext("Upload fehlgeschlagen")
+  defp upload_error_to_string(_), do: gettext("Upload-Fehler – bitte erneut versuchen")
 
   @spec format_file_size(non_neg_integer()) :: String.t()
   defp format_file_size(bytes) when bytes < 1024, do: "#{bytes} B"
@@ -499,7 +499,7 @@ defmodule PhotoShareWeb.AlbumLive do
               id="copy-link-btn"
               data-clipboard-text={url(~p"/album/#{@album.slug}")}
               class="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
-              title="Copy link"
+              title={gettext("Link kopieren")}
             >
               <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244" />
@@ -513,7 +513,7 @@ defmodule PhotoShareWeb.AlbumLive do
               data-album-id={@album.id}
               data-subscribed="false"
               class="relative p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-all"
-              title="Subscribe to notifications"
+              title={gettext("Benachrichtigungen abonnieren")}
             >
               <!-- Bell Icon -->
               <svg data-bell xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
@@ -529,7 +529,7 @@ defmodule PhotoShareWeb.AlbumLive do
 
             <!-- Stats -->
             <div class="hidden sm:flex items-center gap-4 text-sm text-slate-400">
-              <span><%= length(@photos) %> photos</span>
+              <span><%= ngettext("%{count} Foto", "%{count} Fotos", length(@photos), count: length(@photos)) %></span>
               <span><%= total_size(@photos) %></span>
             </div>
 
@@ -545,13 +545,13 @@ defmodule PhotoShareWeb.AlbumLive do
           <!-- Uploader Filters -->
           <div class="flex flex-wrap items-center gap-2">
             <%= if length(@uploaders) > 0 do %>
-              <span class="text-sm text-slate-500 mr-1">Filter:</span>
+              <span class="text-sm text-slate-500 mr-1"><%= gettext("Filter:") %></span>
               <button
                 phx-click="filter_by_uploader"
                 phx-value-id=""
                 class={"flex items-center gap-2 px-3 py-1.5 rounded-full transition-all cursor-pointer #{if @filter_uploader_id == nil, do: "bg-purple-500/30 ring-1 ring-purple-400", else: "bg-white/5 hover:bg-white/10"}"}
               >
-                <span class="text-sm text-slate-300">All</span>
+                <span class="text-sm text-slate-300"><%= gettext("Alle") %></span>
               </button>
               <%= for uploader <- @uploaders do %>
                 <button
@@ -568,35 +568,35 @@ defmodule PhotoShareWeb.AlbumLive do
 
           <!-- Sort Options -->
           <div class="flex items-center gap-2">
-            <span class="text-sm text-slate-500">Sort:</span>
+            <span class="text-sm text-slate-500"><%= gettext("Sortierung:") %></span>
             <div class="flex rounded-lg bg-white/5 p-0.5">
               <button
                 phx-click="sort_photos"
                 phx-value-sort="upload_date"
                 class={"px-3 py-1.5 text-sm rounded-md transition-all #{if @sort_by == :upload_date, do: "bg-purple-500 text-white", else: "text-slate-400 hover:text-white"}"}
               >
-                Upload Date
+                <%= gettext("Hochgeladen") %>
               </button>
               <button
                 phx-click="sort_photos"
                 phx-value-sort="creation_date"
                 class={"px-3 py-1.5 text-sm rounded-md transition-all #{if @sort_by == :creation_date, do: "bg-purple-500 text-white", else: "text-slate-400 hover:text-white"}"}
               >
-                Taken
+                <%= gettext("Aufgenommen") %>
               </button>
               <button
                 phx-click="sort_photos"
                 phx-value-sort="name"
                 class={"px-3 py-1.5 text-sm rounded-md transition-all #{if @sort_by == :name, do: "bg-purple-500 text-white", else: "text-slate-400 hover:text-white"}"}
               >
-                Name
+                <%= gettext("Name") %>
               </button>
             </div>
             <!-- Sort Direction Toggle -->
             <button
               phx-click="toggle_sort_direction"
               class="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-all"
-              title={if @sort_direction == :desc, do: "Newest first", else: "Oldest first"}
+              title={if @sort_direction == :desc, do: gettext("Neueste zuerst"), else: gettext("Älteste zuerst")}
             >
               <%= if @sort_direction == :desc do %>
                 <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
@@ -619,25 +619,25 @@ defmodule PhotoShareWeb.AlbumLive do
                 <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
               </svg>
             </div>
-            <h2 class="text-xl font-semibold text-white mb-2">No photos yet</h2>
-            <p class="text-slate-400 mb-6">Be the first to add photos to this album!</p>
+            <h2 class="text-xl font-semibold text-white mb-2"><%= gettext("Noch keine Fotos") %></h2>
+            <p class="text-slate-400 mb-6"><%= gettext("Sei der Erste, der Fotos zu diesem Album hinzufügt!") %></p>
             <button
               phx-click="open_upload_modal"
               class="px-6 py-3 bg-gradient-to-r from-purple-500 to-pink-500 text-white font-semibold rounded-xl shadow-lg shadow-purple-500/25 hover:shadow-purple-500/40 hover:scale-[1.02] active:scale-[0.98] transition-all"
             >
-              Upload Photos
+              <%= gettext("Fotos hochladen") %>
             </button>
           </div>
         <% else %>
           <%= if length(@filtered_photos) == 0 do %>
             <div class="flex flex-col items-center justify-center py-20 text-center">
-              <p class="text-slate-400">No photos match the current filter</p>
+              <p class="text-slate-400"><%= gettext("Keine Fotos entsprechen dem aktuellen Filter") %></p>
               <button
                 phx-click="filter_by_uploader"
                 phx-value-id=""
                 class="mt-4 px-4 py-2 text-sm bg-white/10 text-white rounded-lg hover:bg-white/20 transition-colors"
               >
-                Clear filter
+                <%= gettext("Filter zurücksetzen") %>
               </button>
             </div>
           <% else %>
@@ -677,7 +677,7 @@ defmodule PhotoShareWeb.AlbumLive do
           <button
             phx-click="open_download_modal"
             class="w-14 h-14 rounded-full bg-white/10 backdrop-blur-xl border border-white/20 text-white shadow-xl hover:bg-white/20 transition-all flex items-center justify-center"
-            title="Download"
+            title={gettext("Herunterladen")}
           >
             <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
               <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
@@ -687,7 +687,7 @@ defmodule PhotoShareWeb.AlbumLive do
         <button
           phx-click="open_upload_modal"
           class="w-14 h-14 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-xl shadow-purple-500/25 hover:shadow-purple-500/40 hover:scale-110 transition-all flex items-center justify-center"
-          title="Upload"
+            title={gettext("Hochladen")}
         >
           <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -704,35 +704,35 @@ defmodule PhotoShareWeb.AlbumLive do
                 <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center">
                   <span class="text-2xl">📸</span>
                 </div>
-                <h3 class="text-xl font-semibold text-white">Upload Best Quality</h3>
+                <h3 class="text-xl font-semibold text-white"><%= gettext("Beste Qualität hochladen") %></h3>
               </div>
 
               <div class="space-y-3 mb-6">
                 <div class="flex items-start gap-3 text-slate-300">
                   <span class="text-green-400">✓</span>
-                  <span>Upload original/high quality photos</span>
+                  <span><%= gettext("Original-/Hochqualitätsfotos hochladen") %></span>
                 </div>
                 <div class="flex items-start gap-3 text-slate-300">
                   <span class="text-green-400">✓</span>
-                  <span>Keep "Include Location" enabled if sharing location is okay</span>
+                  <span><%= gettext("„Standort einschließen\" aktiviert lassen, falls das Teilen des Standorts OK ist") %></span>
                 </div>
                 <div class="flex items-start gap-3 text-slate-300">
                   <span class="text-green-400">✓</span>
-                  <span>Don't compress photos before uploading</span>
+                  <span><%= gettext("Fotos vor dem Hochladen nicht komprimieren") %></span>
                 </div>
               </div>
 
               <form phx-submit="confirm_quality_reminder" phx-change="update_uploader_name" class="space-y-4">
                 <div>
                   <label for="uploader_name" class="block text-sm font-medium text-slate-300 mb-2">
-                    Your name <span class="text-slate-500">(optional)</span>
+                    <%= gettext("Dein Name") %> <span class="text-slate-500">(<%= gettext("optional") %>)</span>
                   </label>
                   <input
                     type="text"
                     id="uploader_name"
                     name="uploader_name"
                     value={@uploader_name}
-                    placeholder="e.g., John"
+                    placeholder={gettext("z.B. Max")}
                     class="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500"
                   />
                 </div>
@@ -746,7 +746,7 @@ defmodule PhotoShareWeb.AlbumLive do
                       class="w-4 h-4 rounded border-white/20 bg-white/5 text-purple-500 focus:ring-purple-500 focus:ring-offset-0"
                     />
                     <span class="text-sm text-slate-400 group-hover:text-slate-300 transition-colors">
-                      I understand, don't show this again
+                      <%= gettext("Verstanden, nicht mehr anzeigen") %>
                     </span>
                   </label>
                 <% end %>
@@ -757,13 +757,13 @@ defmodule PhotoShareWeb.AlbumLive do
                     phx-click="close_upload_modal"
                     class="flex-1 py-3 px-4 bg-white/10 text-white font-medium rounded-xl hover:bg-white/20 transition-colors"
                   >
-                    Cancel
+                    <%= gettext("Abbrechen") %>
                   </button>
                   <button
                     type="submit"
                     class="flex-1 py-3 px-4 bg-gradient-to-r from-purple-500 to-pink-500 text-white font-semibold rounded-xl hover:shadow-lg transition-all"
                   >
-                    Continue
+                    <%= gettext("Weiter") %>
                   </button>
                 </div>
               </form>
@@ -778,7 +778,7 @@ defmodule PhotoShareWeb.AlbumLive do
           <div class="w-full max-w-lg bg-slate-800 rounded-2xl shadow-2xl border border-white/10 overflow-hidden">
             <div class="p-6">
               <div class="flex items-center justify-between mb-6">
-                <h3 class="text-xl font-semibold text-white">Upload Photos</h3>
+                <h3 class="text-xl font-semibold text-white"><%= gettext("Fotos hochladen") %></h3>
                 <button phx-click="close_upload_modal" class="text-slate-400 hover:text-white">
                   <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -794,14 +794,14 @@ defmodule PhotoShareWeb.AlbumLive do
                   <svg xmlns="http://www.w3.org/2000/svg" class="w-12 h-12 mx-auto mb-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
                   </svg>
-                  <p class="text-slate-400 mb-4">Drag & drop photos here or</p>
+                  <p class="text-slate-400 mb-4"><%= gettext("Fotos hier reinziehen oder") %></p>
                   <div class="relative inline-block">
                     <.live_file_input upload={@uploads.photos} class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
                     <span class="inline-block px-6 py-3 bg-white/10 text-white font-medium rounded-xl hover:bg-white/20 transition-colors">
-                      Browse Files
+                      <%= gettext("Dateien auswählen") %>
                     </span>
                   </div>
-                  <p class="text-xs text-slate-500 mt-4">JPEG, PNG, GIF, WebP, HEIC • Max 200MB per file</p>
+                  <p class="text-xs text-slate-500 mt-4"><%= gettext("JPEG, PNG, GIF, WebP, HEIC • Max. 200MB pro Datei") %></p>
                 </div>
 
                 <!-- Upload entries -->
@@ -834,7 +834,7 @@ defmodule PhotoShareWeb.AlbumLive do
                               <%= for error <- entry_errors do %>
                                 <%= upload_error_to_string(error) %>
                               <% end %>
-                              <%= if Enum.empty?(entry_errors), do: "Invalid file" %>
+                              <%= if Enum.empty?(entry_errors), do: gettext("Ungültige Datei") %>
                             </p>
                           <% end %>
                         </div>
@@ -857,10 +857,10 @@ defmodule PhotoShareWeb.AlbumLive do
                       type="submit"
                       class="w-full mt-4 py-3 px-4 bg-gradient-to-r from-purple-500 to-pink-500 text-white font-semibold rounded-xl hover:shadow-lg transition-all"
                     >
-                      Upload <%= length(valid_entries) %> Photo(s)
+                      <%= ngettext("%{count} Foto hochladen", "%{count} Fotos hochladen", length(valid_entries), count: length(valid_entries)) %>
                     </button>
                   <% else %>
-                    <p class="mt-4 text-sm text-red-400 text-center">Remove entries with errors to continue</p>
+                    <p class="mt-4 text-sm text-red-400 text-center"><%= gettext("Entferne Einträge mit Fehlern, um fortzufahren") %></p>
                   <% end %>
                 <% end %>
               </form>
@@ -875,7 +875,7 @@ defmodule PhotoShareWeb.AlbumLive do
           <div class="w-full max-w-md bg-slate-800 rounded-2xl shadow-2xl border border-white/10 overflow-hidden">
             <div class="p-6">
               <div class="flex items-center justify-between mb-6">
-                <h3 class="text-xl font-semibold text-white">Download Photos</h3>
+                <h3 class="text-xl font-semibold text-white"><%= gettext("Fotos herunterladen") %></h3>
                 <button phx-click="close_download_modal" class="text-slate-400 hover:text-white">
                   <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -894,8 +894,8 @@ defmodule PhotoShareWeb.AlbumLive do
                     </svg>
                   </div>
                   <div class="flex-1">
-                    <div class="text-white font-medium">All photos</div>
-                    <div class="text-sm text-slate-400"><%= length(@photos) %> photos • <%= total_size(@photos) %></div>
+                    <div class="text-white font-medium"><%= gettext("Alle Fotos") %></div>
+                    <div class="text-sm text-slate-400"><%= ngettext("%{count} Foto", "%{count} Fotos", length(@photos), count: length(@photos)) %> • <%= total_size(@photos) %></div>
                   </div>
                 </a>
 
@@ -910,8 +910,8 @@ defmodule PhotoShareWeb.AlbumLive do
                       </svg>
                     </div>
                     <div class="flex-1">
-                      <div class="text-white font-medium">Others' photos only</div>
-                      <div class="text-sm text-slate-400">Excludes your uploads</div>
+                      <div class="text-white font-medium"><%= gettext("Nur Fotos von anderen") %></div>
+                      <div class="text-sm text-slate-400"><%= gettext("Ohne deine Uploads") %></div>
                     </div>
                   </a>
 
@@ -925,8 +925,8 @@ defmodule PhotoShareWeb.AlbumLive do
                       </svg>
                     </div>
                     <div class="flex-1">
-                      <div class="text-white font-medium">My photos only</div>
-                      <div class="text-sm text-slate-400">Only your uploads</div>
+                      <div class="text-white font-medium"><%= gettext("Nur meine Fotos") %></div>
+                      <div class="text-sm text-slate-400"><%= gettext("Nur deine Uploads") %></div>
                     </div>
                   </a>
                 <% end %>
@@ -937,8 +937,8 @@ defmodule PhotoShareWeb.AlbumLive do
                 <div class="flex items-start gap-3">
                   <span class="text-xl">📱</span>
                   <div class="text-sm text-amber-200">
-                    <p class="font-medium mb-1">iPhone users:</p>
-                    <p class="text-amber-300/80">After downloading, open the Files app → Downloads → tap the ZIP → select photos → Share → Save Images</p>
+                    <p class="font-medium mb-1"><%= gettext("iPhone-Nutzer:") %></p>
+                    <p class="text-amber-300/80"><%= gettext("Nach dem Download: Dateien-App öffnen → Downloads → auf die ZIP tippen → Fotos auswählen → Teilen → Bilder sichern") %></p>
                   </div>
                 </div>
               </div>
@@ -1027,7 +1027,7 @@ defmodule PhotoShareWeb.AlbumLive do
                 <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                 </svg>
-                Download
+                <%= gettext("Herunterladen") %>
               </a>
             </div>
           </div>

@@ -11,7 +11,7 @@ defmodule PhotoShareWeb.HomeLive do
   def mount(_params, _session, socket) do
     {:ok,
      socket
-     |> assign(:page_title, "Create Album")
+     |> assign(:page_title, gettext("Album erstellen"))
      |> assign(:name, "")
      |> assign(:password, "")
      |> assign(:creating, false)}
@@ -30,7 +30,7 @@ defmodule PhotoShareWeb.HomeLive do
       {:ok, album} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Album created!")
+         |> put_flash(:info, gettext("Album erstellt!"))
          |> push_navigate(to: ~p"/album/#{album.slug}")}
 
       {:error, changeset} ->
@@ -56,13 +56,13 @@ defmodule PhotoShareWeb.HomeLive do
     case Keyword.get(changeset.errors, :slug) do
       {msg, _} ->
         if String.contains?(msg, "taken") do
-          "This album name is already taken. Try a different name."
+          gettext("Dieser Albumname ist bereits vergeben. Bitte wähle einen anderen Namen.")
         else
-          "Failed to create album. Please try again."
+          gettext("Album konnte nicht erstellt werden. Bitte versuche es erneut.")
         end
 
       _ ->
-        "Failed to create album. Please try again."
+        gettext("Album konnte nicht erstellt werden. Bitte versuche es erneut.")
     end
   end
 
@@ -94,7 +94,7 @@ defmodule PhotoShareWeb.HomeLive do
             Photo<span class="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-400">Share</span>
           </h1>
           <p class="text-lg text-slate-400 max-w-md mx-auto">
-            Share photos with friends & family. No account needed.
+            <%= gettext("Teile Fotos mit Freunden & Familie. Kein Account nötig.") %>
           </p>
         </div>
 
@@ -105,7 +105,7 @@ defmodule PhotoShareWeb.HomeLive do
               <!-- Album name field -->
               <div>
                 <label for="name" class="block text-sm font-medium text-slate-300 mb-2">
-                  Album name <span class="text-slate-500">(optional)</span>
+                  <%= gettext("Albumname") %> <span class="text-slate-500">(<%= gettext("optional") %>)</span>
                 </label>
                 <div class="flex gap-2">
                   <input
@@ -120,7 +120,7 @@ defmodule PhotoShareWeb.HomeLive do
                     type="button"
                     phx-click="generate_random"
                     class="px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-slate-300 hover:bg-white/10 hover:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all"
-                    title="Generate random name"
+                    title={gettext("Zufälligen Namen generieren")}
                   >
                     <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -128,21 +128,21 @@ defmodule PhotoShareWeb.HomeLive do
                   </button>
                 </div>
                 <p class="mt-1.5 text-xs text-slate-500">
-                  Leave empty for a random name, or use the 🔄 button
+                  <%= gettext("Leer lassen für einen zufälligen Namen oder den 🔄 Button nutzen") %>
                 </p>
               </div>
 
               <!-- Password field (optional) -->
               <div>
                 <label for="password" class="block text-sm font-medium text-slate-300 mb-2">
-                  Password protection <span class="text-slate-500">(optional)</span>
+                  <%= gettext("Passwortschutz") %> <span class="text-slate-500">(<%= gettext("optional") %>)</span>
                 </label>
                 <input
                   type="password"
                   id="password"
                   name="password"
                   value={@password}
-                  placeholder="Leave empty for public album"
+                  placeholder={gettext("Leer lassen für öffentliches Album")}
                   class="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
                 />
               </div>
@@ -159,10 +159,10 @@ defmodule PhotoShareWeb.HomeLive do
                       <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                       <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                     </svg>
-                    Creating...
+                    <%= gettext("Wird erstellt...") %>
                   </span>
                 <% else %>
-                  Create Album
+                  <%= gettext("Album erstellen") %>
                 <% end %>
               </button>
             </form>
@@ -172,26 +172,26 @@ defmodule PhotoShareWeb.HomeLive do
           <div class="mt-8 grid grid-cols-2 gap-4 text-center">
             <div class="p-4 rounded-2xl bg-white/5 backdrop-blur">
               <div class="text-2xl mb-2">📱</div>
-              <div class="text-sm text-slate-400">Works on any device</div>
+              <div class="text-sm text-slate-400"><%= gettext("Auf jedem Gerät") %></div>
             </div>
             <div class="p-4 rounded-2xl bg-white/5 backdrop-blur">
               <div class="text-2xl mb-2">🔒</div>
-              <div class="text-sm text-slate-400">Optional password</div>
+              <div class="text-sm text-slate-400"><%= gettext("Optionaler Passwortschutz") %></div>
             </div>
             <div class="p-4 rounded-2xl bg-white/5 backdrop-blur">
               <div class="text-2xl mb-2">👥</div>
-              <div class="text-sm text-slate-400">Everyone can upload</div>
+              <div class="text-sm text-slate-400"><%= gettext("Jeder kann hochladen") %></div>
             </div>
             <div class="p-4 rounded-2xl bg-white/5 backdrop-blur">
               <div class="text-2xl mb-2">📦</div>
-              <div class="text-sm text-slate-400">Download as ZIP</div>
+              <div class="text-sm text-slate-400"><%= gettext("Als ZIP herunterladen") %></div>
             </div>
           </div>
         </div>
 
         <!-- Footer -->
         <div class="mt-12 text-center text-slate-500 text-sm">
-          No tracking. No accounts. Just share.
+          <%= gettext("Kein Tracking. Keine Accounts. Einfach teilen.") %>
         </div>
       </div>
     </div>

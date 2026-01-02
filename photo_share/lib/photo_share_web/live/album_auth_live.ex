@@ -22,7 +22,7 @@ defmodule PhotoShareWeb.AlbumAuthLive do
       else
         {:ok,
          socket
-         |> assign(:page_title, "Enter Password")
+         |> assign(:page_title, gettext("Passwort eingeben"))
          |> assign(:album, album)
          |> assign(:password, "")
          |> assign(:error, nil)}
@@ -31,7 +31,7 @@ defmodule PhotoShareWeb.AlbumAuthLive do
       {:error, :not_found} ->
         {:ok,
          socket
-         |> put_flash(:error, "Album not found")
+         |> put_flash(:error, gettext("Album nicht gefunden"))
          |> push_navigate(to: ~p"/")}
 
       false ->
@@ -65,8 +65,8 @@ defmodule PhotoShareWeb.AlbumAuthLive do
               <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
             </svg>
           </div>
-          <h1 class="text-2xl font-bold text-white mb-2">Protected Album</h1>
-          <p class="text-slate-400">Enter the password to view this album</p>
+          <h1 class="text-2xl font-bold text-white mb-2"><%= gettext("Geschütztes Album") %></h1>
+          <p class="text-slate-400"><%= gettext("Gib das Passwort ein, um dieses Album anzuzeigen") %></p>
         </div>
 
         <div class="backdrop-blur-xl bg-white/10 rounded-3xl p-8 shadow-2xl border border-white/10">
@@ -76,14 +76,14 @@ defmodule PhotoShareWeb.AlbumAuthLive do
             
             <div>
               <label for="password" class="block text-sm font-medium text-slate-300 mb-2">
-                Password
+                <%= gettext("Passwort") %>
               </label>
               <input
                 type="password"
                 id="password"
                 name="password"
                 value={@password}
-                placeholder="Enter album password"
+                placeholder={gettext("Album-Passwort eingeben")}
                 autofocus
                 class={"w-full px-4 py-3 bg-white/5 border rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all #{if @error, do: "border-red-500", else: "border-white/10"}"}
               />
@@ -96,14 +96,14 @@ defmodule PhotoShareWeb.AlbumAuthLive do
               type="submit"
               class="w-full py-4 px-6 bg-gradient-to-r from-purple-500 to-pink-500 text-white font-semibold rounded-xl shadow-lg shadow-purple-500/25 hover:shadow-purple-500/40 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
             >
-              Unlock Album
+              <%= gettext("Album entsperren") %>
             </button>
           </form>
         </div>
 
         <div class="text-center mt-6">
           <a href="/" class="text-slate-400 hover:text-white transition-colors">
-            ← Back to home
+            ← <%= gettext("Zurück zur Startseite") %>
           </a>
         </div>
       </div>
