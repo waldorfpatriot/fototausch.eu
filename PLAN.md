@@ -323,6 +323,147 @@ test/
 
 ---
 
+## Phase 6: Web Push Notifications (Planned)
+
+### Overview
+
+Allow users to subscribe to album updates via Web Push notifications. Notifications are sent as a batch when the Hetzner storage sync starts (not per-photo).
+
+### User Flow
+
+1. User visits album page
+2. User clicks "Subscribe" button (bell icon) in album header
+3. Browser prompts for notification permission
+4. On approval, subscription is saved to database (per-album)
+5. When new photos are synced to Hetzner, all subscribers get a push notification
+6. Clicking notification opens the album
+
+### Technical Requirements
+
+#### 1. VAPID Keys
+Generate server keys for Web Push authentication:
+```bash
+mix run -e "
+  {pub, priv} = :crypto.generate_key(:ecdh, :prime256v1)
+  IO.puts(\"VAPID_PUBLIC_KEY=#{Base.url_encode64(pub, padding: false)}\")
+  IO.puts(\"VAPID_PRIVATE_KEY=#{Base.url_encode64(priv, padding: false)}\")
+"
+```
+
+Environment variables needed:
+- `VAPID_PUBLIC_KEY` - Public key (shared with browser)
+- `VAPID_PRIVATE_KEY` - Private key (server only)
+- `VAPID_SUBJECT` - mailto: or https:// URL
+
+#### 2. Database Schema
+
+```elixir
+# New migration: create_push_subscriptions
+create table(:push_subscriptions) do
+  add :album_id, references(:albums, on_delete: :delete_all), null: false
+  add :endpoint, :text, null: false           # Push service URL
+  add :p256dh_key, :text, null: false         # Browser public key
+  add :auth_key, :text, null: false           # Auth secret
+  add :user_agent, :string                    # For debugging
+  timestamps()
+end
+
+create unique_index(:push_subscriptions, [:album_id, :endpoint])
+create index(:push_subscriptions, [:album_id])
+```
+
+#### 3. New Modules
+
+| Module | Purpose |
+|--------|---------|
+| `PhotoShare.Notifications` | Context for push subscriptions |
+| `PhotoShare.Notifications.PushSubscription` | Ecto schema |
+| `PhotoShare.Notifications.WebPush` | Push sending logic (web_push library) |
+| `PhotoShare.Workers.PushNotificationWorker` | Oban worker for batch notifications |
+
+#### 4. Frontend Components
+
+| Component | Location |
+|-----------|----------|
+| Subscribe button | Album header (next to copy link button) |
+| Service Worker | `assets/js/service-worker.js` |
+| Push Manager | `assets/js/push-notifications.js` |
+| LiveView Hook | `PushSubscription` hook in `app.js` |
+
+#### 5. API Endpoints
+
+```elixir
+# In router.ex
+scope "/api", PhotoShareWeb do
+  pipe_through :api
+  
+  post "/push/subscribe", PushController, :subscribe
+  delete "/push/unsubscribe", PushController, :unsubscribe
+end
+```
+
+#### 6. Notification Trigger
+
+Modify `StorageSyncWorker` to trigger notifications when sync batch completes:
+- Track which albums have pending photos to sync
+- After all photos for an album are synced, enqueue `PushNotificationWorker`
+- Worker sends batch notification to all album subscribers
+
+#### 7. Rate Limiting
+
+| Action | Limit |
+|--------|-------|
+| Subscribe | 10/hour per IP |
+| Push sends | 1 notification per album per 5 minutes (debounce) |
+
+### Implementation Tasks
+
+- [ ] Add `web_push` dependency to mix.exs
+- [ ] Create migration for push_subscriptions table
+- [ ] Create PushSubscription schema
+- [ ] Create Notifications context
+- [ ] Create WebPush module for sending
+- [ ] Create PushNotificationWorker (Oban)
+- [ ] Create PushController for subscribe/unsubscribe
+- [ ] Create service-worker.js
+- [ ] Create PushSubscription LiveView hook
+- [ ] Add subscribe button to album header (bell icon with checkbox-like toggle)
+- [ ] Modify StorageSyncWorker to trigger batch notifications
+- [ ] Add VAPID key generation to deploy setup
+- [ ] Document in README.md
+
+### UI Design
+
+Subscribe button in header (toggle style):
+```
+[🔔] ← Unsubscribed (muted/outline)
+[🔔] ← Subscribed (filled/highlighted, checkmark overlay)
+```
+
+Notification content:
+```
+Title: "New photos in {album_name}"
+Body: "X new photos have been added"
+Icon: Album first photo thumbnail or app icon
+Action: Opens album URL
+```
+
+### Dependencies
+
+Add to `mix.exs`:
+```elixir
+{:web_push, "~> 0.3"}  # or use :web_push_encryption
+```
+
+### Security Considerations
+
+- Subscriptions are per-browser, stored on server
+- VAPID keys prevent spoofing
+- Unsubscribe on 410 Gone response (expired subscription)
+- No PII stored beyond endpoint URLs
+
+---
+
 ## Changelog
 
 ### 2026-01-01: Phase 4 Security Implementation
