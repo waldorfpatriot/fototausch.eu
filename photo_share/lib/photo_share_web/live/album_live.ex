@@ -827,12 +827,29 @@ defmodule PhotoShareWeb.AlbumLive do
             </button>
           <% end %>
 
-          <!-- Photo (web-optimized preview) -->
-          <img
-            src={~p"/photos/#{@lightbox_photo.uuid}/preview"}
-            alt={@lightbox_photo.original_filename}
-            class="max-w-full max-h-full object-contain"
-          />
+          <!-- Photo with progressive loading -->
+          <div
+            id={"lightbox-image-#{@lightbox_photo.uuid}"}
+            phx-hook="ProgressiveImage"
+            class="relative flex items-center justify-center"
+            style="max-width: calc(100vw - 120px); max-height: calc(100vh - 120px);"
+          >
+            <!-- Blurred thumbnail placeholder (shown immediately) -->
+            <img
+              src={~p"/photos/#{@lightbox_photo.uuid}/thumb"}
+              alt=""
+              class="max-w-full max-h-full object-contain transition-opacity duration-300"
+              style="filter: blur(20px); transform: scale(1.02);"
+              data-placeholder="true"
+            />
+            <!-- High-quality preview (loads on top) -->
+            <img
+              src={~p"/photos/#{@lightbox_photo.uuid}/preview"}
+              alt={@lightbox_photo.original_filename}
+              class="absolute inset-0 w-full h-full object-contain opacity-0 transition-opacity duration-500"
+              data-preview="true"
+            />
+          </div>
 
           <!-- Photo info -->
           <div class="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/80 to-transparent">

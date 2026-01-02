@@ -107,6 +107,52 @@ Hooks.BurgerMenu = {
   }
 }
 
+// Progressive image loading for lightbox
+// Shows blurred thumbnail immediately, then fades in high-quality preview
+Hooks.ProgressiveImage = {
+  mounted() {
+    this.setupProgressiveLoading()
+  },
+  
+  updated() {
+    // Re-setup when the image changes (navigating between photos)
+    this.setupProgressiveLoading()
+  },
+  
+  setupProgressiveLoading() {
+    const placeholder = this.el.querySelector('[data-placeholder="true"]')
+    const preview = this.el.querySelector('[data-preview="true"]')
+    
+    if (!placeholder || !preview) return
+    
+    // Reset states for new image
+    placeholder.style.opacity = '1'
+    preview.style.opacity = '0'
+    
+    // Check if preview is already cached/loaded
+    if (preview.complete && preview.naturalWidth > 0) {
+      this.showPreview(placeholder, preview)
+    } else {
+      // Wait for preview to load
+      preview.onload = () => this.showPreview(placeholder, preview)
+      preview.onerror = () => {
+        // On error, just show the placeholder without blur
+        placeholder.classList.remove('blur-lg', 'scale-105')
+      }
+    }
+  },
+  
+  showPreview(placeholder, preview) {
+    // Fade in the high-quality preview
+    preview.style.opacity = '1'
+    
+    // After transition, hide the placeholder to save memory
+    setTimeout(() => {
+      placeholder.style.opacity = '0'
+    }, 500)
+  }
+}
+
 // Fast upload previews using object URLs instead of data URLs
 // This avoids reading the entire file into memory for preview generation
 Hooks.FastUploadPreview = {
