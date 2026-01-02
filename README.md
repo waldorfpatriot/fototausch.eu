@@ -10,7 +10,9 @@ Just create an album and share the link. Recipients can view and contribute with
 ### Visual Collaboration
 - Each contributor picks a display name
 - Names are automatically assigned unique colors
-- Photos are visually tagged with uploader's color in the gallery
+- Photos show uploader's colored dot in the corner (always visible)
+- Filter photos by contributor with one click
+- Album name displayed in header and browser title
 
 ### Quality-First Uploads
 - Drag & drop or file picker (mobile-friendly)
@@ -18,6 +20,12 @@ Just create an album and share the link. Recipients can view and contribute with
 - Up to 200 MB per file, 50 files per batch
 - Preserves EXIF metadata (date, location, camera info)
 - Supports JPEG, PNG, HEIC/HEIF, WebP
+
+### Sorting & Filtering
+- **Sort by upload date**: Most recent uploads first
+- **Sort by date taken**: Uses EXIF data when available
+- **Sort by name**: Alphabetical ordering
+- **Filter by uploader**: Click any contributor to filter their photos
 
 ### Smart Downloads
 - Download all photos as ZIP

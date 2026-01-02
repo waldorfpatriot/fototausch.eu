@@ -86,14 +86,29 @@ defmodule PhotoShare.Media.Thumbnail do
   defp extract_exif(image) do
     taken_at =
       case Image.exif(image) do
-        {:ok, exif} ->
+        # JPEG returns {:ok, map}
+        {:ok, exif} when is_map(exif) ->
           parse_exif_date(exif["DateTimeOriginal"] || exif["DateTime"])
+
+        # PNG returns raw binary with embedded EXIF data
+        binary when is_binary(binary) ->
+          extract_date_from_binary(binary)
 
         _ ->
           nil
       end
 
     %{taken_at: taken_at}
+  end
+
+  # Extract date strings from raw EXIF binary (for PNG files)
+  @spec extract_date_from_binary(binary()) :: DateTime.t() | nil
+  defp extract_date_from_binary(binary) do
+    # EXIF dates are stored as "YYYY:MM:DD HH:MM:SS" strings
+    case Regex.run(~r/\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2}/, binary) do
+      [date_string | _] -> parse_exif_date(date_string)
+      _ -> nil
+    end
   end
 
   @spec parse_exif_date(String.t() | nil) :: DateTime.t() | nil

@@ -74,12 +74,16 @@ defmodule PhotoShareWeb.AlbumLive do
 
     socket =
       socket
-      |> assign(:page_title, "Album")
+      |> assign(:page_title, format_album_name(album.slug))
       |> assign(:album, album)
       |> assign(:photos, photos)
+      |> assign(:filtered_photos, photos)
       |> assign(:uploaders, uploaders)
       |> assign(:uploader_name, "")
       |> assign(:current_uploader_id, nil)
+      |> assign(:filter_uploader_id, nil)
+      |> assign(:sort_by, :upload_date)
+      |> assign(:sort_direction, :desc)
       |> assign(:show_upload_modal, false)
       |> assign(:show_download_modal, false)
       |> assign(:show_quality_reminder, false)
@@ -265,10 +269,49 @@ defmodule PhotoShareWeb.AlbumLive do
   end
 
   @impl true
+  def handle_event("filter_by_uploader", %{"id" => id_str}, socket) do
+    filter_id = if id_str == "", do: nil, else: String.to_integer(id_str)
+
+    # Toggle filter off if clicking same uploader
+    filter_id =
+      if filter_id == socket.assigns.filter_uploader_id, do: nil, else: filter_id
+
+    filtered = apply_filters(socket.assigns.photos, filter_id, socket.assigns.sort_by, socket.assigns.sort_direction)
+
+    {:noreply,
+     socket
+     |> assign(:filter_uploader_id, filter_id)
+     |> assign(:filtered_photos, filtered)}
+  end
+
+  @impl true
+  def handle_event("sort_photos", %{"sort" => sort_by}, socket) do
+    sort_by = String.to_existing_atom(sort_by)
+    filtered = apply_filters(socket.assigns.photos, socket.assigns.filter_uploader_id, sort_by, socket.assigns.sort_direction)
+
+    {:noreply,
+     socket
+     |> assign(:sort_by, sort_by)
+     |> assign(:filtered_photos, filtered)}
+  end
+
+  @impl true
+  def handle_event("toggle_sort_direction", _params, socket) do
+    new_direction = if socket.assigns.sort_direction == :desc, do: :asc, else: :desc
+    filtered = apply_filters(socket.assigns.photos, socket.assigns.filter_uploader_id, socket.assigns.sort_by, new_direction)
+
+    {:noreply,
+     socket
+     |> assign(:sort_direction, new_direction)
+     |> assign(:filtered_photos, filtered)}
+  end
+
+  @impl true
   def handle_info(:photos_updated, socket) do
     photos = Albums.list_photos(socket.assigns.album.id)
     uploaders = Albums.list_uploaders(socket.assigns.album.id)
-    {:noreply, assign(socket, photos: photos, uploaders: uploaders)}
+    filtered = apply_filters(photos, socket.assigns.filter_uploader_id, socket.assigns.sort_by, socket.assigns.sort_direction)
+    {:noreply, assign(socket, photos: photos, uploaders: uploaders, filtered_photos: filtered)}
   end
 
   # ===========================================================================
@@ -341,12 +384,39 @@ defmodule PhotoShareWeb.AlbumLive do
 
   @spec navigate_photo(Phoenix.LiveView.Socket.t(), integer()) :: {:noreply, Phoenix.LiveView.Socket.t()}
   defp navigate_photo(socket, direction) do
-    photos = socket.assigns.photos
+    photos = socket.assigns.filtered_photos
     current = socket.assigns.lightbox_photo
     current_index = Enum.find_index(photos, &(&1.uuid == current.uuid))
     new_index = rem(current_index + direction + length(photos), length(photos))
     new_photo = Enum.at(photos, new_index)
     {:noreply, assign(socket, :lightbox_photo, new_photo)}
+  end
+
+  @spec apply_filters([Photo.t()], integer() | nil, atom(), atom()) :: [Photo.t()]
+  defp apply_filters(photos, filter_uploader_id, sort_by, sort_direction) do
+    photos
+    |> filter_by_uploader(filter_uploader_id)
+    |> sort_photos(sort_by, sort_direction)
+  end
+
+  defp filter_by_uploader(photos, nil), do: photos
+  defp filter_by_uploader(photos, uploader_id) do
+    Enum.filter(photos, &(&1.uploader_id == uploader_id))
+  end
+
+  defp sort_photos(photos, :upload_date, direction) do
+    Enum.sort_by(photos, & &1.inserted_at, {direction, DateTime})
+  end
+
+  defp sort_photos(photos, :creation_date, direction) do
+    Enum.sort_by(photos, fn photo ->
+      photo.taken_at || photo.inserted_at
+    end, {direction, DateTime})
+  end
+
+  defp sort_photos(photos, :name, direction) do
+    sorter = if direction == :asc, do: :asc, else: :desc
+    Enum.sort_by(photos, & &1.original_filename, sorter)
   end
 
   @spec upload_error_to_string(atom()) :: String.t()
@@ -369,6 +439,14 @@ defmodule PhotoShareWeb.AlbumLive do
     |> format_file_size()
   end
 
+  @spec format_album_name(String.t()) :: String.t()
+  defp format_album_name(slug) do
+    slug
+    |> String.split("-")
+    |> Enum.map(&String.capitalize/1)
+    |> Enum.join(" ")
+  end
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -376,12 +454,16 @@ defmodule PhotoShareWeb.AlbumLive do
       <!-- Header -->
       <header class="sticky top-0 z-40 backdrop-blur-xl bg-slate-900/80 border-b border-white/10">
         <div class="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
-          <a href="/" class="flex items-center gap-2 text-white hover:text-purple-400 transition-colors">
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
-            </svg>
-            <span class="font-semibold">PhotoShare</span>
-          </a>
+          <div class="flex items-center gap-4">
+            <a href="/" class="flex items-center gap-2 text-white hover:text-purple-400 transition-colors">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+              </svg>
+            </a>
+            <div class="hidden sm:block">
+              <h1 class="text-lg font-semibold text-white"><%= format_album_name(@album.slug) %></h1>
+            </div>
+          </div>
 
           <div class="flex items-center gap-3">
             <!-- Copy Link Button -->
@@ -411,17 +493,76 @@ defmodule PhotoShareWeb.AlbumLive do
       </header>
 
       <main class="max-w-7xl mx-auto px-4 py-8">
-        <!-- Uploaders Legend -->
-        <%= if length(@uploaders) > 0 do %>
-          <div class="mb-6 flex flex-wrap gap-2">
-            <%= for uploader <- @uploaders do %>
-              <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 backdrop-blur">
-                <div class="w-3 h-3 rounded-full" style={"background-color: #{uploader.color}"}></div>
-                <span class="text-sm text-slate-300"><%= uploader.name %></span>
-              </div>
+        <!-- Filters and Sort Controls -->
+        <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+          <!-- Uploader Filters -->
+          <div class="flex flex-wrap items-center gap-2">
+            <%= if length(@uploaders) > 0 do %>
+              <span class="text-sm text-slate-500 mr-1">Filter:</span>
+              <button
+                phx-click="filter_by_uploader"
+                phx-value-id=""
+                class={"flex items-center gap-2 px-3 py-1.5 rounded-full transition-all cursor-pointer #{if @filter_uploader_id == nil, do: "bg-purple-500/30 ring-1 ring-purple-400", else: "bg-white/5 hover:bg-white/10"}"}
+              >
+                <span class="text-sm text-slate-300">All</span>
+              </button>
+              <%= for uploader <- @uploaders do %>
+                <button
+                  phx-click="filter_by_uploader"
+                  phx-value-id={uploader.id}
+                  class={"flex items-center gap-2 px-3 py-1.5 rounded-full transition-all cursor-pointer #{if @filter_uploader_id == uploader.id, do: "bg-purple-500/30 ring-1 ring-purple-400", else: "bg-white/5 hover:bg-white/10"}"}
+                >
+                  <div class="w-3 h-3 rounded-full" style={"background-color: #{uploader.color}"}></div>
+                  <span class="text-sm text-slate-300"><%= uploader.name %></span>
+                </button>
+              <% end %>
             <% end %>
           </div>
-        <% end %>
+
+          <!-- Sort Options -->
+          <div class="flex items-center gap-2">
+            <span class="text-sm text-slate-500">Sort:</span>
+            <div class="flex rounded-lg bg-white/5 p-0.5">
+              <button
+                phx-click="sort_photos"
+                phx-value-sort="upload_date"
+                class={"px-3 py-1.5 text-sm rounded-md transition-all #{if @sort_by == :upload_date, do: "bg-purple-500 text-white", else: "text-slate-400 hover:text-white"}"}
+              >
+                Upload Date
+              </button>
+              <button
+                phx-click="sort_photos"
+                phx-value-sort="creation_date"
+                class={"px-3 py-1.5 text-sm rounded-md transition-all #{if @sort_by == :creation_date, do: "bg-purple-500 text-white", else: "text-slate-400 hover:text-white"}"}
+              >
+                Taken
+              </button>
+              <button
+                phx-click="sort_photos"
+                phx-value-sort="name"
+                class={"px-3 py-1.5 text-sm rounded-md transition-all #{if @sort_by == :name, do: "bg-purple-500 text-white", else: "text-slate-400 hover:text-white"}"}
+              >
+                Name
+              </button>
+            </div>
+            <!-- Sort Direction Toggle -->
+            <button
+              phx-click="toggle_sort_direction"
+              class="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-all"
+              title={if @sort_direction == :desc, do: "Newest first", else: "Oldest first"}
+            >
+              <%= if @sort_direction == :desc do %>
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 4.5h14.25M3 9h9.75M3 13.5h5.25m5.25-.75L17.25 9m0 0L21 12.75M17.25 9v12" />
+                </svg>
+              <% else %>
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 4.5h14.25M3 9h9.75M3 13.5h9.75m4.5-4.5v12m0 0l-3.75-3.75M17.25 21L21 17.25" />
+                </svg>
+              <% end %>
+            </button>
+          </div>
+        </div>
 
         <!-- Photo Gallery -->
         <%= if length(@photos) == 0 do %>
@@ -441,28 +582,45 @@ defmodule PhotoShareWeb.AlbumLive do
             </button>
           </div>
         <% else %>
-          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-            <%= for photo <- @photos do %>
-              <div
-                phx-click="open_lightbox"
-                phx-value-uuid={photo.uuid}
-                class="group relative aspect-square rounded-xl overflow-hidden cursor-pointer bg-white/5 hover:ring-2 hover:ring-purple-500 transition-all"
-                style={if photo.uploader, do: "box-shadow: inset 0 0 0 3px #{photo.uploader.color}", else: ""}
+          <%= if length(@filtered_photos) == 0 do %>
+            <div class="flex flex-col items-center justify-center py-20 text-center">
+              <p class="text-slate-400">No photos match the current filter</p>
+              <button
+                phx-click="filter_by_uploader"
+                phx-value-id=""
+                class="mt-4 px-4 py-2 text-sm bg-white/10 text-white rounded-lg hover:bg-white/20 transition-colors"
               >
-                <img
-                  src={~p"/photos/#{photo.uuid}/thumb"}
-                  alt={photo.original_filename}
-                  class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  loading="lazy"
-                />
-                <%= if photo.uploader do %>
-                  <div class="absolute bottom-0 left-0 right-0 p-2 bg-gradient-to-t from-black/80 to-transparent opacity-0 group-hover:opacity-100 transition-opacity">
-                    <span class="text-xs text-white font-medium"><%= photo.uploader.name %></span>
-                  </div>
-                <% end %>
-              </div>
-            <% end %>
-          </div>
+                Clear filter
+              </button>
+            </div>
+          <% else %>
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+              <%= for photo <- @filtered_photos do %>
+                <div
+                  phx-click="open_lightbox"
+                  phx-value-uuid={photo.uuid}
+                  class="group relative aspect-square rounded-xl overflow-hidden cursor-pointer bg-white/5 hover:ring-2 hover:ring-purple-500 transition-all"
+                >
+                  <img
+                    src={~p"/photos/#{photo.uuid}/thumb"}
+                    alt={photo.original_filename}
+                    class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    loading="lazy"
+                  />
+                  <!-- Uploader badge: dot always visible, name on hover -->
+                  <%= if photo.uploader do %>
+                    <div class="absolute top-2 left-2 flex items-center gap-1.5 pl-1.5 pr-1.5 group-hover:pr-2 py-1 rounded-full bg-black/50 backdrop-blur-sm transition-all">
+                      <div
+                        class="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                        style={"background-color: #{photo.uploader.color}"}
+                      ></div>
+                      <span class="text-xs text-white font-medium truncate max-w-0 group-hover:max-w-[80px] overflow-hidden transition-all duration-200"><%= photo.uploader.name %></span>
+                    </div>
+                  <% end %>
+                </div>
+              <% end %>
+            </div>
+          <% end %>
         <% end %>
       </main>
 
