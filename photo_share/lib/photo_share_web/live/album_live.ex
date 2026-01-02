@@ -194,7 +194,8 @@ defmodule PhotoShareWeb.AlbumLive do
       end)
 
     # Count successful uploads
-    {successes, failures} = Enum.split_with(upload_results, &match?({:ok, %Photo{}}, &1))
+    # Note: consume_uploaded_entries unwraps {:ok, value} tuples, so we check for the struct directly
+    {successes, failures} = Enum.split_with(upload_results, &match?(%Photo{}, &1))
     success_count = length(successes)
     failure_count = length(failures)
 
@@ -372,55 +373,6 @@ defmodule PhotoShareWeb.AlbumLive do
   def render(assigns) do
     ~H"""
     <div id="album-container" phx-hook="CacheUploaderName" class="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
-      <!-- Flash Messages -->
-      <%= if info = Phoenix.Flash.get(@flash, :info) do %>
-        <div
-          id="album-flash-info"
-          class="fixed top-4 right-4 z-50 max-w-sm p-4 rounded-xl bg-emerald-500/90 backdrop-blur-sm text-white shadow-lg"
-          phx-click="lv:clear-flash"
-          phx-value-key="info"
-        >
-          <div class="flex items-start gap-3">
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-            </svg>
-            <div class="flex-1">
-              <p class="font-semibold">Success!</p>
-              <p class="text-sm text-emerald-100"><%= info %></p>
-            </div>
-            <button type="button" class="text-emerald-200 hover:text-white">
-              <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-        </div>
-      <% end %>
-
-      <%= if error = Phoenix.Flash.get(@flash, :error) do %>
-        <div
-          id="album-flash-error"
-          class="fixed top-4 right-4 z-50 max-w-sm p-4 rounded-xl bg-red-500/90 backdrop-blur-sm text-white shadow-lg"
-          phx-click="lv:clear-flash"
-          phx-value-key="error"
-        >
-          <div class="flex items-start gap-3">
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-            </svg>
-            <div class="flex-1">
-              <p class="font-semibold">Error!</p>
-              <p class="text-sm text-red-100"><%= error %></p>
-            </div>
-            <button type="button" class="text-red-200 hover:text-white">
-              <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-        </div>
-      <% end %>
-
       <!-- Header -->
       <header class="sticky top-0 z-40 backdrop-blur-xl bg-slate-900/80 border-b border-white/10">
         <div class="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
