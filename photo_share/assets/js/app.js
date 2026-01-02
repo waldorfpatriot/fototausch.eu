@@ -107,6 +107,50 @@ Hooks.BurgerMenu = {
   }
 }
 
+// Fast upload previews using object URLs instead of data URLs
+// This avoids reading the entire file into memory for preview generation
+Hooks.FastUploadPreview = {
+  mounted() {
+    this.objectUrls = new Map()
+    
+    // Watch for file input changes
+    this.fileInput = this.el.querySelector('input[type="file"]')
+    if (this.fileInput) {
+      this.fileInput.addEventListener("change", (e) => this.handleFiles(e.target.files))
+    }
+    
+    // Also handle drag and drop
+    this.el.addEventListener("drop", (e) => {
+      if (e.dataTransfer && e.dataTransfer.files) {
+        // Small delay to let LiveView process the files first
+        setTimeout(() => this.handleFiles(e.dataTransfer.files), 100)
+      }
+    })
+  },
+  
+  handleFiles(files) {
+    // Create object URLs for each file and store them
+    Array.from(files).forEach((file, index) => {
+      if (file.type.startsWith("image/")) {
+        const objectUrl = URL.createObjectURL(file)
+        this.objectUrls.set(file.name, objectUrl)
+        
+        // Push event to LiveView with the object URL
+        this.pushEvent("fast_preview_ready", {
+          name: file.name,
+          url: objectUrl
+        })
+      }
+    })
+  },
+  
+  destroyed() {
+    // Revoke all object URLs to free memory
+    this.objectUrls.forEach((url) => URL.revokeObjectURL(url))
+    this.objectUrls.clear()
+  }
+}
+
 let liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
