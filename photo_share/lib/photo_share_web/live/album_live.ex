@@ -824,9 +824,9 @@ defmodule PhotoShareWeb.AlbumLive do
             </button>
           <% end %>
 
-          <!-- Photo -->
+          <!-- Photo (web-optimized preview) -->
           <img
-            src={~p"/photos/#{@lightbox_photo.uuid}"}
+            src={~p"/photos/#{@lightbox_photo.uuid}/preview"}
             alt={@lightbox_photo.original_filename}
             class="max-w-full max-h-full object-contain"
           />
