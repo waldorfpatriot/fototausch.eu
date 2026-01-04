@@ -118,7 +118,7 @@ For development, sensible defaults are used. For production, set these:
 # Required (generate secrets with: mix phx.gen.secret)
 SECRET_KEY_BASE=<generate with: mix phx.gen.secret>
 DATABASE_URL=ecto://photo_share:password@localhost:5432/photo_share_prod
-PHX_HOST=fotos.kutscher.club
+PHX_HOST=fototausch.eu
 ADMIN_PASSWORD=<your admin password>
 
 # Signing salts (generate with: mix phx.gen.secret 32)
@@ -175,6 +175,8 @@ Access the admin panel at `/admin` to:
 - Monitor sync status with remote storage
 - Delete albums and their files
 - **Delete individual photos** from the Files tab (with confirmation)
+- **Customize theme** with Dark/Creme themes
+- **View all theme colors** including backgrounds, text, accents, borders, shadows, and scrollbar colors
 
 Requires `ADMIN_PASSWORD` environment variable.
 
@@ -203,7 +205,7 @@ photo_share/
 |---------|-------|
 | Server | `root@82.165.153.194` (IPv6: `2a02:2479:94:1b00::1`) |
 | SSH Alias | `photo-share-prod` |
-| Domain | `fotos.kutscher.club` |
+| Domain | `fototausch.eu` |
 | Storage Box | `u525698.your-storagebox.de` |
 | App Location | `/opt/photo_share` |
 
@@ -256,7 +258,7 @@ This installs:
 
 4. **Get SSL certificate**:
    ```bash
-   ssh photo-share-prod 'certbot --nginx -d fotos.kutscher.club'
+   ssh photo-share-prod 'certbot --nginx -d fototausch.eu'
    ```
 
 ### Deploy Application

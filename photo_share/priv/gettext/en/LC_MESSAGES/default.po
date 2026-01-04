@@ -1,0 +1,846 @@
+## "msgid"s in this file come from POT (.pot) files.
+###
+### Do not add, change, or remove "msgid"s manually here as
+### they're tied to the ones in the corresponding POT file
+### (with the same domain).
+###
+### Use "mix gettext.extract --merge" or "mix gettext.merge"
+### to merge POT files into PO files.
+msgid ""
+msgstr ""
+"Language: en\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: lib/photo_share_web/live/admin_live.ex:523
+#: lib/photo_share_web/live/album_live.ex:532
+#: lib/photo_share_web/live/album_live.ex:898
+#, elixir-autogen, elixir-format
+msgid "%{count} Foto"
+msgid_plural "%{count} Fotos"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/photo_share_web/live/album_live.ex:404
+#, elixir-autogen, elixir-format
+msgid "%{count} Foto erfolgreich hochgeladen!"
+msgid_plural "%{count} Fotos erfolgreich hochgeladen!"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/photo_share_web/live/album_live.ex:860
+#, elixir-autogen, elixir-format
+msgid "%{count} Foto hochladen"
+msgid_plural "%{count} Fotos hochladen"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/photo_share_web/live/album_live.ex:408
+#, elixir-autogen, elixir-format
+msgid "%{success} Foto(s) hochgeladen. %{failure} fehlgeschlagen."
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:493
+#: lib/photo_share_web/live/admin_live.ex:657
+#: lib/photo_share_web/live/album_live.ex:760
+#, elixir-autogen, elixir-format
+msgid "Abbrechen"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:290
+#, elixir-autogen, elixir-format
+msgid "Abmelden"
+msgstr ""
+
+#: lib/photo_share_web/components/core_components.ex:482
+#, elixir-autogen, elixir-format
+msgid "Actions"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_login_live.ex:59
+#, elixir-autogen, elixir-format
+msgid "Admin Access"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_login_live.ex:16
+#, elixir-autogen, elixir-format
+msgid "Admin Login"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_login_live.ex:28
+#, elixir-autogen, elixir-format
+msgid "Admin access is not configured"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:599
+#, elixir-autogen, elixir-format
+msgid "Aktionen"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:417
+#, elixir-autogen, elixir-format
+msgid "Alben gesamt"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:28
+#, elixir-autogen, elixir-format
+msgid "Alben verwalten"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:595
+#, elixir-autogen, elixir-format
+msgid "Album"
+msgstr ""
+
+#: lib/photo_share_web/live/album_auth_live.ex:99
+#, elixir-autogen, elixir-format
+msgid "Album entsperren"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:126
+#, elixir-autogen, elixir-format
+msgid "Album erfolgreich gelöscht"
+msgstr ""
+
+#: lib/photo_share_web/components/core_components.ex:719
+#: lib/photo_share_web/live/admin_live.ex:467
+#: lib/photo_share_web/live/home_live.ex:14
+#: lib/photo_share_web/live/home_live.ex:165
+#, elixir-autogen, elixir-format
+msgid "Album erstellen"
+msgstr ""
+
+#: lib/photo_share_web/live/home_live.ex:33
+#, elixir-autogen, elixir-format
+msgid "Album erstellt!"
+msgstr ""
+
+#: lib/photo_share_web/live/home_live.ex:61
+#: lib/photo_share_web/live/home_live.ex:65
+#, elixir-autogen, elixir-format
+msgid "Album konnte nicht erstellt werden. Bitte versuche es erneut."
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:132
+#, elixir-autogen, elixir-format
+msgid "Album konnte nicht gelöscht werden"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:564
+#, elixir-autogen, elixir-format
+msgid "Album löschen"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:109
+#: lib/photo_share_web/live/album_auth_live.ex:34
+#: lib/photo_share_web/live/album_live.ex:28
+#, elixir-autogen, elixir-format
+msgid "Album nicht gefunden"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:552
+#, elixir-autogen, elixir-format
+msgid "Album öffnen"
+msgstr ""
+
+#: lib/photo_share_web/live/album_auth_live.ex:86
+#, elixir-autogen, elixir-format
+msgid "Album-Passwort eingeben"
+msgstr ""
+
+#: lib/photo_share_web/live/home_live.ex:108
+#, elixir-autogen, elixir-format
+msgid "Albumname"
+msgstr ""
+
+#: lib/photo_share_web/components/core_components.ex:730
+#: lib/photo_share_web/live/admin_live.ex:282
+#, elixir-autogen, elixir-format
+msgid "Albumverwaltung"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:554
+#, elixir-autogen, elixir-format
+msgid "Alle"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:897
+#, elixir-autogen, elixir-format
+msgid "Alle Fotos"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:84
+#, elixir-autogen, elixir-format
+msgid "Alle Fotos sind bereits synchronisiert!"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:322
+#, elixir-autogen, elixir-format
+msgid "Alle synchronisieren"
+msgstr ""
+
+#: lib/photo_share_web/live/home_live.ex:187
+#, elixir-autogen, elixir-format
+msgid "Als ZIP herunterladen"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:204
+#, elixir-autogen, elixir-format
+msgid "Apr"
+msgstr ""
+
+#: lib/photo_share_web/components/core_components.ex:160
+#, elixir-autogen, elixir-format
+msgid "Attempting to reconnect"
+msgstr ""
+
+#: lib/photo_share_web/live/home_live.ex:175
+#, elixir-autogen, elixir-format
+msgid "Auf jedem Gerät"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:585
+#, elixir-autogen, elixir-format
+msgid "Aufgenommen"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:205
+#, elixir-autogen, elixir-format
+msgid "Aug"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:233
+#: lib/photo_share_web/live/admin_live.ex:370
+#, elixir-autogen, elixir-format
+msgid "Ausstehend"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_login_live.ex:94
+#, elixir-autogen, elixir-format
+msgid "Back to home"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:516
+#, elixir-autogen, elixir-format
+msgid "Benachrichtigungen abonnieren"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:317
+#, elixir-autogen, elixir-format
+msgid "Benachrichtigungen deaktiviert"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:707
+#, elixir-autogen, elixir-format
+msgid "Beste Qualität hochladen"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:594
+#, elixir-autogen, elixir-format
+msgid "Datei"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:449
+#, elixir-autogen, elixir-format
+msgid "Datei zu groß (max. 200MB)"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:403
+#, elixir-autogen, elixir-format
+msgid "Dateien"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:801
+#, elixir-autogen, elixir-format
+msgid "Dateien auswählen"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:351
+#, elixir-autogen, elixir-format
+msgid "Deaktiviert"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:728
+#, elixir-autogen, elixir-format
+msgid "Dein Name"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:206
+#, elixir-autogen, elixir-format
+msgid "Dez"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:485
+#, elixir-autogen, elixir-format
+msgid "Dies löscht dauerhaft %{count} Fotos (%{size})"
+msgstr ""
+
+#: lib/photo_share_web/live/home_live.ex:59
+#, elixir-autogen, elixir-format
+msgid "Dieser Albumname ist bereits vergeben. Bitte wähle einen anderen Namen."
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:34
+#, elixir-autogen, elixir-format
+msgid "Dieses Album ist abgelaufen"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:484
+#, elixir-autogen, elixir-format
+msgid "Dieses Album löschen?"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:312
+#, elixir-autogen, elixir-format
+msgid "Du wirst benachrichtigt, wenn neue Fotos hinzugefügt werden!"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_login_live.ex:74
+#, elixir-autogen, elixir-format
+msgid "Enter admin password"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_login_live.ex:60
+#, elixir-autogen, elixir-format
+msgid "Enter the admin password to continue"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:863
+#, elixir-autogen, elixir-format
+msgid "Entferne Einträge mit Fehlern, um fortzufahren"
+msgstr ""
+
+#: lib/photo_share_web/components/core_components.ex:151
+#, elixir-autogen, elixir-format
+msgid "Error!"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:462
+#, elixir-autogen, elixir-format
+msgid "Erstelle dein erstes Album, um loszulegen!"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:204
+#, elixir-autogen, elixir-format
+msgid "Feb"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:640
+#, elixir-autogen, elixir-format
+msgid "Filter zurücksetzen"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:548
+#, elixir-autogen, elixir-format
+msgid "Filter:"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:376
+#, elixir-autogen, elixir-format
+msgid "Fortschritt"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:175
+#, elixir-autogen, elixir-format
+msgid "Foto erfolgreich gelöscht"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:181
+#, elixir-autogen, elixir-format
+msgid "Foto konnte nicht gelöscht werden"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:672
+#, elixir-autogen, elixir-format
+msgid "Foto löschen"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:159
+#, elixir-autogen, elixir-format
+msgid "Foto nicht gefunden"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:431
+#, elixir-autogen, elixir-format
+msgid "Fotos gesamt"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:878
+#, elixir-autogen, elixir-format
+msgid "Fotos herunterladen"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:797
+#, elixir-autogen, elixir-format
+msgid "Fotos hier reinziehen oder"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:628
+#: lib/photo_share_web/live/album_live.ex:781
+#, elixir-autogen, elixir-format
+msgid "Fotos hochladen"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:721
+#, elixir-autogen, elixir-format
+msgid "Fotos vor dem Hochladen nicht komprimieren"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:518
+#, elixir-autogen, elixir-format
+msgid "Geschützt"
+msgstr ""
+
+#: lib/photo_share_web/live/album_auth_live.ex:68
+#, elixir-autogen, elixir-format
+msgid "Geschütztes Album"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:348
+#, elixir-autogen, elixir-format
+msgid "Getrennt"
+msgstr ""
+
+#: lib/photo_share_web/live/album_auth_live.ex:69
+#, elixir-autogen, elixir-format
+msgid "Gib das Passwort ein, um dieses Album anzuzeigen"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:596
+#, elixir-autogen, elixir-format
+msgid "Größe"
+msgstr ""
+
+#: lib/photo_share_web/components/core_components.ex:172
+#, elixir-autogen, elixir-format
+msgid "Hang in there while we get back on track"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:680
+#: lib/photo_share_web/live/album_live.ex:1030
+#, elixir-autogen, elixir-format
+msgid "Herunterladen"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:308
+#, elixir-autogen, elixir-format
+msgid "Hetzner Storage Box"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:578
+#, elixir-autogen, elixir-format
+msgid "Hochgeladen"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:690
+#, elixir-autogen, elixir-format
+msgid "Hochladen"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:226
+#, elixir-autogen, elixir-format
+msgid "Hybrid (Lokal + Remote)"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_login_live.ex:38
+#, elixir-autogen, elixir-format
+msgid "Incorrect password"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:804
+#, elixir-autogen, elixir-format
+msgid "JPEG, PNG, GIF, WebP, HEIC • Max. 200MB pro Datei"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:204
+#, elixir-autogen, elixir-format
+msgid "Jan"
+msgstr ""
+
+#: lib/photo_share_web/live/home_live.ex:183
+#, elixir-autogen, elixir-format
+msgid "Jeder kann hochladen"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:205
+#, elixir-autogen, elixir-format
+msgid "Jul"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:205
+#, elixir-autogen, elixir-format
+msgid "Jun"
+msgstr ""
+
+#: lib/photo_share_web/live/home_live.ex:194
+#, elixir-autogen, elixir-format
+msgid "Kein Tracking. Keine Accounts. Einfach teilen."
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:634
+#, elixir-autogen, elixir-format
+msgid "Keine Fotos entsprechen dem aktuellen Filter"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:587
+#, elixir-autogen, elixir-format
+msgid "Lade einige Fotos hoch, um sie hier zu sehen."
+msgstr ""
+
+#: lib/photo_share_web/live/home_live.ex:131
+#, elixir-autogen, elixir-format
+msgid "Leer lassen für einen zufälligen Namen oder den 🔄 Button nutzen"
+msgstr ""
+
+#: lib/photo_share_web/live/home_live.ex:145
+#, elixir-autogen, elixir-format
+msgid "Leer lassen für öffentliches Album"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:139
+#: lib/photo_share_web/live/album_live.ex:268
+#, elixir-autogen, elixir-format
+msgid "Link in die Zwischenablage kopiert!"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:540
+#: lib/photo_share_web/live/album_live.ex:502
+#, elixir-autogen, elixir-format
+msgid "Link kopieren"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_login_live.ex:87
+#, elixir-autogen, elixir-format
+msgid "Login"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:232
+#, elixir-autogen, elixir-format
+msgid "Lokal"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:500
+#: lib/photo_share_web/live/admin_live.ex:664
+#, elixir-autogen, elixir-format
+msgid "Löschen"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:205
+#, elixir-autogen, elixir-format
+msgid "Mai"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:309
+#, elixir-autogen, elixir-format
+msgid "Modus:"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:204
+#, elixir-autogen, elixir-format
+msgid "Mär"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:941
+#, elixir-autogen, elixir-format
+msgid "Nach dem Download: Dateien-App öffnen → Downloads → auf die ZIP tippen → Fotos auswählen → Teilen → Bilder sichern"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:592
+#, elixir-autogen, elixir-format
+msgid "Name"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:599
+#, elixir-autogen, elixir-format
+msgid "Neueste zuerst"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:317
+#, elixir-autogen, elixir-format
+msgid "Nicht synchronisierte Fotos synchronisieren"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:461
+#, elixir-autogen, elixir-format
+msgid "Noch keine Alben"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:586
+#, elixir-autogen, elixir-format
+msgid "Noch keine Dateien"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:622
+#, elixir-autogen, elixir-format
+msgid "Noch keine Fotos"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:206
+#, elixir-autogen, elixir-format
+msgid "Nov"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:913
+#, elixir-autogen, elixir-format
+msgid "Nur Fotos von anderen"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:225
+#, elixir-autogen, elixir-format
+msgid "Nur Lokal"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:227
+#, elixir-autogen, elixir-format
+msgid "Nur Remote"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:929
+#, elixir-autogen, elixir-format
+msgid "Nur deine Uploads"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:928
+#, elixir-autogen, elixir-format
+msgid "Nur meine Fotos"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:914
+#, elixir-autogen, elixir-format
+msgid "Ohne deine Uploads"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:206
+#, elixir-autogen, elixir-format
+msgid "Okt"
+msgstr ""
+
+#: lib/photo_share_web/live/home_live.ex:179
+#, elixir-autogen, elixir-format
+msgid "Optionaler Passwortschutz"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:713
+#, elixir-autogen, elixir-format
+msgid "Original-/Hochqualitätsfotos hochladen"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_login_live.ex:67
+#, elixir-autogen, elixir-format
+msgid "Password"
+msgstr ""
+
+#: lib/photo_share_web/live/album_auth_live.ex:79
+#, elixir-autogen, elixir-format
+msgid "Passwort"
+msgstr ""
+
+#: lib/photo_share_web/live/album_auth_live.ex:25
+#, elixir-autogen, elixir-format
+msgid "Passwort eingeben"
+msgstr ""
+
+#: lib/photo_share_web/live/home_live.ex:138
+#, elixir-autogen, elixir-format
+msgid "Passwortschutz"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:354
+#, elixir-autogen, elixir-format
+msgid "Prüfe..."
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:231
+#, elixir-autogen, elixir-format
+msgid "Remote"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:623
+#, elixir-autogen, elixir-format
+msgid "Sei der Erste, der Fotos zu diesem Album hinzufügt!"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:206
+#, elixir-autogen, elixir-format
+msgid "Sep"
+msgstr ""
+
+#: lib/photo_share_web/components/core_components.ex:167
+#, elixir-autogen, elixir-format
+msgid "Something went wrong!"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:571
+#, elixir-autogen, elixir-format
+msgid "Sortierung:"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:445
+#, elixir-autogen, elixir-format
+msgid "Speicher belegt"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:328
+#, elixir-autogen, elixir-format
+msgid "Status aktualisieren"
+msgstr ""
+
+#: lib/photo_share_web/components/core_components.ex:150
+#, elixir-autogen, elixir-format
+msgid "Success!"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:89
+#, elixir-autogen, elixir-format
+msgid "Sync konnte nicht gestartet werden: %{reason}"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:597
+#, elixir-autogen, elixir-format
+msgid "Sync-Status"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:70
+#, elixir-autogen, elixir-format
+msgid "Sync-Status wird aktualisiert..."
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:230
+#: lib/photo_share_web/live/admin_live.ex:364
+#: lib/photo_share_web/live/admin_live.ex:598
+#, elixir-autogen, elixir-format
+msgid "Synchronisiert"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:79
+#, elixir-autogen, elixir-format
+msgid "Synchronisierung von %{count} Fotos zur Storage Box gestartet"
+msgstr ""
+
+#: lib/photo_share_web/live/home_live.ex:97
+#, elixir-autogen, elixir-format
+msgid "Teile Fotos mit Freunden & Familie. Kein Account nötig."
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:228
+#: lib/photo_share_web/live/admin_live.ex:357
+#, elixir-autogen, elixir-format
+msgid "Unbekannt"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:837
+#, elixir-autogen, elixir-format
+msgid "Ungültige Datei"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:450
+#, elixir-autogen, elixir-format
+msgid "Ungültiger Dateityp"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:452
+#, elixir-autogen, elixir-format
+msgid "Upload fehlgeschlagen"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:453
+#, elixir-autogen, elixir-format
+msgid "Upload-Fehler – bitte erneut versuchen"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:340
+#, elixir-autogen, elixir-format
+msgid "Verbindung"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:345
+#, elixir-autogen, elixir-format
+msgid "Verbunden"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:749
+#, elixir-autogen, elixir-format
+msgid "Verstanden, nicht mehr anzeigen"
+msgstr ""
+
+#: lib/photo_share_web/components/core_components.ex:155
+#, elixir-autogen, elixir-format
+msgid "We can't find the internet"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:766
+#, elixir-autogen, elixir-format
+msgid "Weiter"
+msgstr ""
+
+#: lib/photo_share_web/live/home_live.ex:162
+#, elixir-autogen, elixir-format
+msgid "Wird erstellt..."
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:451
+#, elixir-autogen, elixir-format
+msgid "Zu viele Dateien"
+msgstr ""
+
+#: lib/photo_share_web/live/home_live.ex:123
+#, elixir-autogen, elixir-format
+msgid "Zufälligen Namen generieren"
+msgstr ""
+
+#: lib/photo_share_web/live/album_auth_live.ex:106
+#, elixir-autogen, elixir-format
+msgid "Zurück zur Startseite"
+msgstr ""
+
+#: lib/photo_share_web/components/core_components.ex:76
+#: lib/photo_share_web/components/core_components.ex:130
+#, elixir-autogen, elixir-format
+msgid "close"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:217
+#, elixir-autogen, elixir-format
+msgid "gerade eben"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:940
+#, elixir-autogen, elixir-format
+msgid "iPhone-Nutzer:"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:728
+#: lib/photo_share_web/live/home_live.ex:108
+#: lib/photo_share_web/live/home_live.ex:138
+#, elixir-autogen, elixir-format
+msgid "optional"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:218
+#, elixir-autogen, elixir-format
+msgid "vor %{count} Min"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:219
+#, elixir-autogen, elixir-format
+msgid "vor %{count} Std"
+msgstr ""
+
+#: lib/photo_share_web/live/admin_live.ex:220
+#, elixir-autogen, elixir-format
+msgid "vor %{count} Tag(en)"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:735
+#, elixir-autogen, elixir-format
+msgid "z.B. Max"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:599
+#, elixir-autogen, elixir-format
+msgid "Älteste zuerst"
+msgstr ""
+
+#: lib/photo_share_web/live/album_live.ex:717
+#, elixir-autogen, elixir-format
+msgid "„Standort einschließen\" aktiviert lassen, falls das Teilen des Standorts OK ist"
+msgstr ""

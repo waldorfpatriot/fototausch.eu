@@ -8,13 +8,15 @@ defmodule PhotoShareWeb.HomeLive do
   alias PhotoShare.Albums
 
   @impl true
-  def mount(_params, _session, socket) do
+  def mount(_params, session, socket) do
+    theme = PhotoShareWeb.Theme.get_theme(session)
     {:ok,
      socket
      |> assign(:page_title, gettext("Album erstellen"))
      |> assign(:name, "")
      |> assign(:password, "")
-     |> assign(:creating, false)}
+     |> assign(:creating, false)
+     |> assign(:theme, theme)}
   end
 
   @impl true
@@ -49,6 +51,11 @@ defmodule PhotoShareWeb.HomeLive do
     {:noreply, assign(socket, :name, random_name)}
   end
 
+  @impl true
+  def handle_event("toggle_theme", _params, socket) do
+    {:noreply, PhotoShareWeb.Live.ThemeHandler.handle_toggle_theme(socket)}
+  end
+
   defp maybe_put(map, _key, ""), do: map
   defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
@@ -69,7 +76,7 @@ defmodule PhotoShareWeb.HomeLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
+    <div class="min-h-screen bg-theme-primary">
       <!-- Decorative background elements -->
       <div class="fixed inset-0 overflow-hidden pointer-events-none">
         <div class="absolute -top-40 -right-40 w-80 h-80 bg-purple-500 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-blob"></div>
@@ -79,7 +86,7 @@ defmodule PhotoShareWeb.HomeLive do
 
       <!-- Burger Menu -->
       <div class="fixed top-4 right-4 z-50">
-        <.burger_menu current_page={:home} />
+        <.burger_menu current_page={:home} theme={@theme} />
       </div>
 
       <div class="relative z-10 flex flex-col items-center justify-center min-h-screen px-4 py-12">
@@ -91,7 +98,7 @@ defmodule PhotoShareWeb.HomeLive do
             </svg>
           </div>
           <h1 class="text-4xl md:text-5xl font-bold text-white mb-3 tracking-tight">
-            Photo<span class="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-400">Share</span>
+            Foto<span class="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-400">tausch</span>
           </h1>
           <p class="text-lg text-slate-400 max-w-md mx-auto">
             <%= gettext("Teile Fotos mit Freunden & Familie. Kein Account nötig.") %>

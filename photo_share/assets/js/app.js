@@ -28,6 +28,28 @@ let csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("
 // Hooks for LiveView
 let Hooks = {}
 
+// Theme update hook - updates data-theme attribute on html element
+Hooks.ThemeUpdate = {
+  mounted() {
+    // Check localStorage first, then data attribute, then default to creme
+    const storedTheme = localStorage.getItem('theme')
+    const initialTheme = storedTheme || this.el.dataset.theme || 'creme'
+    document.documentElement.setAttribute('data-theme', initialTheme)
+
+    // Listen for theme_changed event from LiveView
+    this.handleEvent("theme_changed", ({theme}) => {
+      document.documentElement.setAttribute('data-theme', theme)
+      localStorage.setItem('theme', theme)
+    })
+  },
+  
+  updated() {
+    // Update theme when LiveView updates
+    const theme = this.el.dataset.theme || 'creme'
+    document.documentElement.setAttribute('data-theme', theme)
+  }
+}
+
 // Copy to clipboard hook
 Hooks.CopyToClipboard = {
   mounted() {
@@ -195,6 +217,226 @@ Hooks.FastUploadPreview = {
     // Revoke all object URLs to free memory
     this.objectUrls.forEach((url) => URL.revokeObjectURL(url))
     this.objectUrls.clear()
+  }
+}
+
+// Theme color picker hook - allows live editing of CSS variables
+Hooks.ThemeColorPicker = {
+  mounted() {
+    // Default theme colors for reset functionality
+    this.defaultColors = {
+      creme: {
+        '--bg-primary': '#FFF8F0',
+        '--bg-secondary': '#F5EDE0',
+        '--bg-tertiary': '#F0E6D6',
+        '--text-primary': '#1F2937',
+        '--text-secondary': '#4B5563',
+        '--text-muted': '#6B7280',
+        '--accent-primary': '#DC2626',
+        '--accent-secondary': '#B91C1C',
+        '--border-color': 'rgba(31, 41, 55, 0.1)',
+        '--shadow-color': 'rgba(0, 0, 0, 0.1)',
+        '--scrollbar-track': 'rgba(0, 0, 0, 0.05)',
+        '--scrollbar-thumb': 'rgba(0, 0, 0, 0.2)'
+      },
+      dark: {
+        '--bg-primary': '#0f172a',
+        '--bg-secondary': '#1e293b',
+        '--bg-tertiary': '#334155',
+        '--text-primary': '#ffffff',
+        '--text-secondary': '#cbd5e1',
+        '--text-muted': '#94a3b8',
+        '--accent-primary': '#a855f7',
+        '--accent-secondary': '#ec4899',
+        '--border-color': 'rgba(255, 255, 255, 0.1)',
+        '--shadow-color': 'rgba(0, 0, 0, 0.3)',
+        '--scrollbar-track': 'rgba(255, 255, 255, 0.05)',
+        '--scrollbar-thumb': 'rgba(255, 255, 255, 0.2)'
+      }
+    }
+    
+    // Load saved custom colors from localStorage
+    this.loadCustomColors()
+    
+    // Setup color pickers
+    this.setupColorPickers()
+    
+    // Setup reset button
+    this.setupResetButton()
+  },
+  
+  loadCustomColors() {
+    const saved = localStorage.getItem('customThemeColors')
+    if (saved) {
+      try {
+        const customColors = JSON.parse(saved)
+        const currentTheme = document.documentElement.getAttribute('data-theme') || 'creme'
+        const themeColors = customColors[currentTheme] || {}
+        
+        // Apply saved colors
+        Object.entries(themeColors).forEach(([varName, value]) => {
+          document.documentElement.style.setProperty(varName, value)
+        })
+      } catch (e) {
+        console.error('Failed to load custom colors:', e)
+      }
+    }
+  },
+  
+  saveCustomColors() {
+    const currentTheme = document.documentElement.getAttribute('data-theme') || 'creme'
+    const customColors = JSON.parse(localStorage.getItem('customThemeColors') || '{}')
+    
+    // Get all current CSS variable values
+    const computed = getComputedStyle(document.documentElement)
+    const themeColors = {}
+    
+    Object.keys(this.defaultColors[currentTheme]).forEach(varName => {
+      const value = computed.getPropertyValue(varName).trim()
+      // Only save if different from default
+      if (value && value !== this.defaultColors[currentTheme][varName]) {
+        themeColors[varName] = value
+      }
+    })
+    
+    customColors[currentTheme] = themeColors
+    localStorage.setItem('customThemeColors', JSON.stringify(customColors))
+  },
+  
+  setupColorPickers() {
+    // Find all color picker buttons
+    const colorButtons = this.el.querySelectorAll('[data-color-picker]')
+    
+    colorButtons.forEach(button => {
+      const varName = button.dataset.colorVar
+      const colorInput = button.querySelector('input[type="color"]')
+      
+      if (!colorInput) return
+      
+      // Get current color value
+      const currentColor = getComputedStyle(document.documentElement)
+        .getPropertyValue(varName).trim()
+      
+      // Convert rgba/rgb to hex if needed
+      const hexColor = this.colorToHex(currentColor)
+      if (hexColor) {
+        colorInput.value = hexColor
+      }
+      
+      // Handle color input change
+      colorInput.addEventListener('input', (e) => {
+        const newColor = e.target.value
+        const varName = e.target.dataset.colorVar
+        
+        // For rgba colors (border-color, shadow-color, scrollbar), preserve opacity
+        if (varName.includes('border') || varName.includes('shadow') || varName.includes('scrollbar')) {
+          // Extract alpha from original color if it exists
+          const originalColor = getComputedStyle(document.documentElement)
+            .getPropertyValue(varName).trim()
+          const alphaMatch = originalColor.match(/rgba?\([^)]+,\s*([\d.]+)\)/)
+          const alpha = alphaMatch ? alphaMatch[1] : '0.1'
+          
+          // Convert hex to rgba
+          const r = parseInt(newColor.slice(1, 3), 16)
+          const g = parseInt(newColor.slice(3, 5), 16)
+          const b = parseInt(newColor.slice(5, 7), 16)
+          const rgbaColor = `rgba(${r}, ${g}, ${b}, ${alpha})`
+          
+          document.documentElement.style.setProperty(varName, rgbaColor)
+        } else {
+          // For solid colors, use hex directly
+          document.documentElement.style.setProperty(varName, newColor)
+        }
+        
+        this.saveCustomColors()
+        
+        // Update button preview
+        const preview = button.querySelector('[data-color-preview]')
+        if (preview) {
+          if (varName.includes('text')) {
+            // For text colors, update the text color
+            preview.style.color = newColor
+          } else if (varName.includes('border') || varName.includes('shadow') || varName.includes('scrollbar')) {
+            // For rgba colors, show the solid color in preview
+            preview.style.backgroundColor = newColor
+          } else {
+            // For background/accent colors
+            preview.style.backgroundColor = newColor
+          }
+        }
+      })
+      
+      // Handle button click to open color picker
+      button.addEventListener('click', (e) => {
+        // Don't trigger if clicking directly on the input
+        if (e.target !== colorInput) {
+          colorInput.click()
+        }
+      })
+    })
+  },
+  
+  setupResetButton() {
+    const resetButton = this.el.querySelector('[data-reset-theme-colors]')
+    if (!resetButton) return
+    
+    resetButton.addEventListener('click', () => {
+      const currentTheme = document.documentElement.getAttribute('data-theme') || 'creme'
+      const defaultColors = this.defaultColors[currentTheme]
+      
+      // Reset all colors to default
+      Object.entries(defaultColors).forEach(([varName, value]) => {
+        document.documentElement.style.setProperty(varName, value)
+      })
+      
+      // Clear saved custom colors for current theme
+      const customColors = JSON.parse(localStorage.getItem('customThemeColors') || '{}')
+      delete customColors[currentTheme]
+      localStorage.setItem('customThemeColors', JSON.stringify(customColors))
+      
+      // Update all color inputs
+      const colorInputs = this.el.querySelectorAll('input[type="color"]')
+      colorInputs.forEach(input => {
+        const varName = input.dataset.colorVar
+        const defaultColor = this.colorToHex(defaultColors[varName])
+        if (defaultColor) {
+          input.value = defaultColor
+        }
+      })
+      
+      // Update all previews
+      const previews = this.el.querySelectorAll('[data-color-preview]')
+      previews.forEach(preview => {
+        const varName = preview.dataset.colorVar
+        const defaultColor = defaultColors[varName]
+        preview.style.backgroundColor = defaultColor
+      })
+    })
+  },
+  
+  colorToHex(color) {
+    if (!color) return null
+    
+    // If already hex, return it
+    if (color.startsWith('#')) {
+      return color
+    }
+    
+    // Handle rgba/rgb
+    const rgbaMatch = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*[\d.]+)?\)/)
+    if (rgbaMatch) {
+      const r = parseInt(rgbaMatch[1]).toString(16).padStart(2, '0')
+      const g = parseInt(rgbaMatch[2]).toString(16).padStart(2, '0')
+      const b = parseInt(rgbaMatch[3]).toString(16).padStart(2, '0')
+      return `#${r}${g}${b}`
+    }
+    
+    return null
+  },
+  
+  updated() {
+    // Re-setup when LiveView updates (e.g., theme change)
+    this.setupColorPickers()
   }
 }
 

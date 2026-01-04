@@ -20,6 +20,11 @@ defmodule PhotoShareWeb.AdminLoginLive do
   end
 
   @impl true
+  def handle_event("toggle_theme", _params, socket) do
+    {:noreply, PhotoShareWeb.Live.ThemeHandler.handle_toggle_theme(socket)}
+  end
+
+  @impl true
   def handle_event("login", %{"password" => password}, socket) do
     admin_password = Application.get_env(:photo_share, :admin_password)
 
@@ -42,7 +47,7 @@ defmodule PhotoShareWeb.AdminLoginLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 flex items-center justify-center p-4">
+    <div class="min-h-screen bg-theme-primary flex items-center justify-center p-4">
       <!-- Decorative background -->
       <div class="fixed inset-0 overflow-hidden pointer-events-none">
         <div class="absolute top-0 left-1/4 w-96 h-96 bg-red-600 rounded-full mix-blend-multiply filter blur-3xl opacity-10"></div>

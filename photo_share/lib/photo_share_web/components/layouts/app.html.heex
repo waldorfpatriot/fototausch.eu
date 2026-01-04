@@ -1,4 +1,4 @@
-<main>
+<main id="app-main" phx-hook="ThemeUpdate" data-theme={to_string(assigns[:theme] || :creme)}>
   <.flash_group flash={@flash} />
   {@inner_content}
 </main>

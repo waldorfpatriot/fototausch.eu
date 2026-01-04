@@ -682,8 +682,10 @@ defmodule PhotoShareWeb.CoreComponents do
       <.burger_menu current_page={:home} />
   """
   attr :current_page, :atom, default: nil
+  attr :theme, :atom, default: :creme, doc: false
 
   def burger_menu(assigns) do
+    assigns = assign_new(assigns, :theme, fn -> :creme end)
     ~H"""
     <div id="burger-menu" class="relative z-50" phx-hook="BurgerMenu">
       <!-- Burger Button -->
@@ -729,6 +731,12 @@ defmodule PhotoShareWeb.CoreComponents do
             </svg>
             <span class="font-medium"><%= gettext("Albumverwaltung") %></span>
           </a>
+
+          <div class="border-t border-white/10 my-2"></div>
+
+          <div class="px-4 py-3">
+            <.theme_toggle theme={@theme} />
+          </div>
         </div>
       </div>
     </div>
@@ -745,5 +753,36 @@ defmodule PhotoShareWeb.CoreComponents do
     JS.hide(to: "#burger-dropdown")
     |> JS.show(to: "#burger-icon")
     |> JS.hide(to: "#close-icon")
+  end
+
+  @doc """
+  Renders a theme toggle button.
+
+  ## Examples
+
+      <.theme_toggle />
+  """
+  attr :theme, :atom, default: :creme
+
+  def theme_toggle(assigns) do
+    ~H"""
+    <button
+      type="button"
+      phx-click="toggle_theme"
+      class="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-theme-primary transition-colors"
+      aria-label={if @theme == :dark, do: gettext("Zu Creme-Theme wechseln"), else: gettext("Zu Dunkel-Theme wechseln")}
+      title={if @theme == :dark, do: gettext("Zu Creme-Theme wechseln"), else: gettext("Zu Dunkel-Theme wechseln")}
+    >
+      <%= if @theme == :dark do %>
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
+        </svg>
+      <% else %>
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
+        </svg>
+      <% end %>
+    </button>
+    """
   end
 end

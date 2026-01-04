@@ -161,8 +161,8 @@ echo "Systemd service installed!"
 echo ""
 echo "[8/8] Setting up Nginx configuration..."
 
-cat > /etc/nginx/sites-available/fotos.kutscher.club << 'EOF'
-# PhotoShare - fotos.kutscher.club
+cat > /etc/nginx/sites-available/fototausch.eu << 'EOF'
+# PhotoShare - fototausch.eu
 # HTTP -> HTTPS redirect handled by certbot
 
 upstream photo_share {
@@ -172,7 +172,7 @@ upstream photo_share {
 server {
     listen 80;
     listen [::]:80;
-    server_name fotos.kutscher.club;
+    server_name fototausch.eu;
     
     # Let's Encrypt challenge
     location /.well-known/acme-challenge/ {
@@ -188,11 +188,11 @@ server {
 server {
     listen 443 ssl http2;
     listen [::]:443 ssl http2;
-    server_name fotos.kutscher.club;
+    server_name fototausch.eu;
     
     # SSL configuration (will be added by certbot)
-    # ssl_certificate /etc/letsencrypt/live/fotos.kutscher.club/fullchain.pem;
-    # ssl_certificate_key /etc/letsencrypt/live/fotos.kutscher.club/privkey.pem;
+    # ssl_certificate /etc/letsencrypt/live/fototausch.eu/fullchain.pem;
+    # ssl_certificate_key /etc/letsencrypt/live/fototausch.eu/privkey.pem;
     
     # Security headers
     add_header X-Frame-Options "SAMEORIGIN" always;
@@ -252,7 +252,7 @@ server {
 EOF
 
 # Enable the site
-ln -sf /etc/nginx/sites-available/fotos.kutscher.club /etc/nginx/sites-enabled/
+ln -sf /etc/nginx/sites-available/fototausch.eu /etc/nginx/sites-enabled/
 
 # Test nginx config
 nginx -t
@@ -280,7 +280,7 @@ echo "   scp ~/.ssh/hetzner_storage_box root@82.165.153.24:/home/photo_share/.ss
 echo "   ssh root@82.165.153.24 'chown photo_share:photo_share /home/photo_share/.ssh/hetzner_storage_box && chmod 600 /home/photo_share/.ssh/hetzner_storage_box'"
 echo ""
 echo "3. Get SSL certificate:"
-echo "   certbot --nginx -d fotos.kutscher.club"
+echo "   certbot --nginx -d fototausch.eu"
 echo ""
 echo "4. Deploy the application:"
 echo "   ./deploy/deploy.sh"

@@ -53,7 +53,8 @@ defmodule PhotoShareWeb do
   def live_view do
     quote do
       use Phoenix.LiveView,
-        layout: {PhotoShareWeb.Layouts, :app}
+        layout: {PhotoShareWeb.Layouts, :app},
+        on_mount: [{PhotoShareWeb.Hooks.ThemeHook, :default}]
 
       unquote(html_helpers())
     end

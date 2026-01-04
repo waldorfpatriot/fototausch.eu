@@ -10,7 +10,8 @@ defmodule PhotoShareWeb.AdminLive do
   alias PhotoShare.Workers.StorageSyncWorker
 
   @impl true
-  def mount(_params, _session, socket) do
+  def mount(_params, session, socket) do
+    theme = PhotoShareWeb.Theme.get_theme(session)
     albums = Albums.list_albums_with_stats()
     total_storage = Albums.total_storage_used()
     photos_with_sync = Albums.list_all_photos_with_sync()
@@ -35,7 +36,9 @@ defmodule PhotoShareWeb.AdminLive do
      |> assign(:synced_count, Albums.count_synced_photos())
      |> assign(:unsynced_count, Albums.count_unsynced_photos())
      |> assign(:photos_with_sync, photos_with_sync)
-     |> assign(:active_tab, :albums)}
+     |> assign(:active_tab, :albums)
+     |> assign(:available_themes, PhotoShareWeb.Theme.available_themes())
+     |> assign(:theme, theme)}
   end
 
   @impl true
@@ -150,6 +153,11 @@ defmodule PhotoShareWeb.AdminLive do
   end
 
   @impl true
+  def handle_event("toggle_theme", _params, socket) do
+    {:noreply, PhotoShareWeb.Live.ThemeHandler.handle_toggle_theme(socket)}
+  end
+
+  @impl true
   def handle_event("delete_photo", %{"uuid" => uuid}, socket) do
     case Albums.get_photo_by_uuid(uuid) do
       nil ->
@@ -235,7 +243,7 @@ defmodule PhotoShareWeb.AdminLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
+    <div class="min-h-screen bg-theme-primary">
       <!-- Decorative background -->
       <div class="fixed inset-0 overflow-hidden pointer-events-none">
         <div class="absolute top-0 left-1/4 w-96 h-96 bg-indigo-600 rounded-full mix-blend-multiply filter blur-3xl opacity-10"></div>
@@ -289,7 +297,7 @@ defmodule PhotoShareWeb.AdminLive do
               >
                 <%= gettext("Abmelden") %>
               </a>
-              <.burger_menu current_page={:admin} />
+              <.burger_menu current_page={:admin} theme={@theme} />
             </div>
           </div>
         </header>
@@ -401,6 +409,13 @@ defmodule PhotoShareWeb.AdminLive do
               class={"px-4 py-2 rounded-lg font-medium transition-colors #{if @active_tab == :files, do: "bg-indigo-500 text-white", else: "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"}"}
             >
               <%= gettext("Dateien") %> (<%= length(@photos_with_sync) %>)
+            </button>
+            <button
+              phx-click="switch_tab"
+              phx-value-tab="theme"
+              class={"px-4 py-2 rounded-lg font-medium transition-colors #{if @active_tab == :theme, do: "bg-indigo-500 text-white", else: "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"}"}
+            >
+              <%= gettext("Theme") %>
             </button>
           </div>
 
@@ -574,7 +589,9 @@ defmodule PhotoShareWeb.AdminLive do
               <% end %>
             </div>
             <% end %>
-          <% else %>
+          <% end %>
+          
+          <%= if @active_tab == :files do %>
             <!-- Files List with Sync Status -->
             <%= if length(@photos_with_sync) == 0 do %>
               <div class="flex flex-col items-center justify-center py-20 text-center">
@@ -683,6 +700,386 @@ defmodule PhotoShareWeb.AdminLive do
                 </table>
               </div>
             <% end %>
+          <% end %>
+          
+          <%= if @active_tab == :theme do %>
+            <!-- Theme Settings -->
+            <div class="space-y-6">
+              <!-- Theme Selection -->
+              <div class="p-6 rounded-2xl bg-gradient-to-br from-indigo-500/10 to-indigo-500/5 border border-indigo-500/20">
+                <h2 class="text-lg font-semibold text-white mb-4"><%= gettext("Theme-Einstellungen") %></h2>
+                <p class="text-sm text-slate-400 mb-6"><%= gettext("Wähle ein Theme für die gesamte Anwendung. Die Einstellung wird in deiner Session gespeichert.") %></p>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <!-- Dark Theme -->
+                  <button
+                    phx-click="toggle_theme"
+                    class={"p-6 rounded-xl border-2 transition-all text-left #{if @theme == :dark, do: "border-indigo-500 bg-indigo-500/10", else: "border-white/10 bg-white/5 hover:border-white/20"}"}
+                  >
+                    <div class="flex items-center gap-4 mb-3">
+                      <div class="w-12 h-12 rounded-lg bg-gradient-to-br from-slate-800 to-slate-900 flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
+                        </svg>
+                      </div>
+                      <div class="flex-1">
+                        <h3 class="text-white font-semibold"><%= gettext("Dunkel") %></h3>
+                        <p class="text-sm text-slate-400"><%= gettext("Standard-Theme") %></p>
+                      </div>
+                      <%= if @theme == :dark do %>
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                      <% end %>
+                    </div>
+                    <div class="flex gap-1">
+                      <div class="w-4 h-4 rounded bg-slate-900"></div>
+                      <div class="w-4 h-4 rounded bg-slate-800"></div>
+                      <div class="w-4 h-4 rounded bg-purple-500"></div>
+                      <div class="w-4 h-4 rounded bg-pink-500"></div>
+                    </div>
+                  </button>
+
+                  <!-- Creme Theme -->
+                  <button
+                    phx-click="toggle_theme"
+                    class={"p-6 rounded-xl border-2 transition-all text-left #{if @theme == :creme, do: "border-indigo-500 bg-indigo-500/10", else: "border-white/10 bg-white/5 hover:border-white/20"}"}
+                  >
+                    <div class="flex items-center gap-4 mb-3">
+                      <div class="w-12 h-12 rounded-lg bg-gradient-to-br from-amber-50 to-amber-100 flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
+                        </svg>
+                      </div>
+                      <div class="flex-1">
+                        <h3 class="text-white font-semibold"><%= gettext("Creme") %></h3>
+                        <p class="text-sm text-slate-400"><%= gettext("Helles Theme") %></p>
+                      </div>
+                      <%= if @theme == :creme do %>
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                      <% end %>
+                    </div>
+                    <div class="flex gap-1">
+                      <div class="w-4 h-4 rounded bg-amber-50"></div>
+                      <div class="w-4 h-4 rounded bg-amber-100"></div>
+                      <div class="w-4 h-4 rounded bg-red-600"></div>
+                      <div class="w-4 h-4 rounded bg-red-700"></div>
+                    </div>
+                  </button>
+                </div>
+
+                <div class="mt-6 p-4 rounded-xl bg-white/5 border border-white/10">
+                  <div class="flex items-start gap-3">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-slate-400 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
+                    </svg>
+                    <div>
+                      <p class="text-sm text-slate-300 font-medium mb-1"><%= gettext("Hinweis") %></p>
+                      <p class="text-sm text-slate-400"><%= gettext("Die Theme-Einstellung wird in deiner Browser-Session gespeichert und bleibt erhalten, bis du den Browser schließt oder dich abmeldest.") %></p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Theme Colors Overview -->
+              <div class="p-6 rounded-2xl bg-gradient-to-br from-purple-500/10 to-purple-500/5 border border-purple-500/20" phx-hook="ThemeColorPicker">
+                <div class="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 class="text-lg font-semibold text-white">
+                      <%= gettext("Theme-Farben") %>
+                    </h2>
+                    <p class="text-sm text-slate-400 mt-1">
+                      <%= gettext("Alle konfigurierbaren Farben des aktuellen Themes.") %>
+                    </p>
+                  </div>
+                  <button
+                    data-reset-theme-colors
+                    class="px-4 py-2 rounded-lg bg-red-500/20 hover:bg-red-500/30 border border-red-500/30 text-red-400 text-sm font-medium transition-all flex items-center gap-2"
+                    title="<%= gettext("Alle Farben auf Standard zurücksetzen") %>"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+                    </svg>
+                    <%= gettext("Zurücksetzen") %>
+                  </button>
+                </div>
+
+                <div class="space-y-6">
+                  <!-- Background Colors -->
+                  <div>
+                    <h3 class="text-sm font-semibold text-white mb-3 flex items-center gap-2">
+                      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" />
+                      </svg>
+                      <%= gettext("Hintergrundfarben") %>
+                    </h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <button
+                        data-color-picker
+                        data-color-var="--bg-primary"
+                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
+                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                      >
+                        <div class="flex items-center gap-3 mb-2">
+                          <div class="relative">
+                            <div class="w-10 h-10 rounded bg-theme-primary border-2 border-white/20 group-hover:border-indigo-400 transition-colors" data-color-preview data-color-var="--bg-primary"></div>
+                            <input type="color" data-color-var="--bg-primary" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                          </div>
+                          <div class="flex-1 min-w-0">
+                            <p class="text-xs font-medium text-white truncate"><%= gettext("Primär") %></p>
+                            <p class="text-xs text-slate-400 font-mono">--bg-primary</p>
+                          </div>
+                        </div>
+                      </button>
+                      <button
+                        data-color-picker
+                        data-color-var="--bg-secondary"
+                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
+                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                      >
+                        <div class="flex items-center gap-3 mb-2">
+                          <div class="relative">
+                            <div class="w-10 h-10 rounded bg-theme-secondary border-2 border-white/20 group-hover:border-indigo-400 transition-colors" data-color-preview data-color-var="--bg-secondary"></div>
+                            <input type="color" data-color-var="--bg-secondary" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                          </div>
+                          <div class="flex-1 min-w-0">
+                            <p class="text-xs font-medium text-white truncate"><%= gettext("Sekundär") %></p>
+                            <p class="text-xs text-slate-400 font-mono">--bg-secondary</p>
+                          </div>
+                        </div>
+                      </button>
+                      <button
+                        data-color-picker
+                        data-color-var="--bg-tertiary"
+                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
+                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                      >
+                        <div class="flex items-center gap-3 mb-2">
+                          <div class="relative">
+                            <div class="w-10 h-10 rounded bg-theme-tertiary border-2 border-white/20 group-hover:border-indigo-400 transition-colors" data-color-preview data-color-var="--bg-tertiary"></div>
+                            <input type="color" data-color-var="--bg-tertiary" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                          </div>
+                          <div class="flex-1 min-w-0">
+                            <p class="text-xs font-medium text-white truncate"><%= gettext("Tertiär") %></p>
+                            <p class="text-xs text-slate-400 font-mono">--bg-tertiary</p>
+                          </div>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Text Colors -->
+                  <div>
+                    <h3 class="text-sm font-semibold text-white mb-3 flex items-center gap-2">
+                      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25H12" />
+                      </svg>
+                      <%= gettext("Textfarben") %>
+                    </h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <button
+                        data-color-picker
+                        data-color-var="--text-primary"
+                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
+                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                      >
+                        <div class="flex items-center gap-3 mb-2">
+                          <div class="relative">
+                            <div class="w-10 h-10 rounded flex items-center justify-center text-theme-primary border-2 border-white/20 bg-white/5 group-hover:border-indigo-400 transition-colors" data-color-preview data-color-var="--text-primary">
+                              <span class="text-lg font-bold">A</span>
+                            </div>
+                            <input type="color" data-color-var="--text-primary" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                          </div>
+                          <div class="flex-1 min-w-0">
+                            <p class="text-xs font-medium text-white truncate"><%= gettext("Primär") %></p>
+                            <p class="text-xs text-slate-400 font-mono">--text-primary</p>
+                          </div>
+                        </div>
+                      </button>
+                      <button
+                        data-color-picker
+                        data-color-var="--text-secondary"
+                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
+                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                      >
+                        <div class="flex items-center gap-3 mb-2">
+                          <div class="relative">
+                            <div class="w-10 h-10 rounded flex items-center justify-center text-theme-secondary border-2 border-white/20 bg-white/5 group-hover:border-indigo-400 transition-colors" data-color-preview data-color-var="--text-secondary">
+                              <span class="text-lg font-bold">A</span>
+                            </div>
+                            <input type="color" data-color-var="--text-secondary" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                          </div>
+                          <div class="flex-1 min-w-0">
+                            <p class="text-xs font-medium text-white truncate"><%= gettext("Sekundär") %></p>
+                            <p class="text-xs text-slate-400 font-mono">--text-secondary</p>
+                          </div>
+                        </div>
+                      </button>
+                      <button
+                        data-color-picker
+                        data-color-var="--text-muted"
+                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
+                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                      >
+                        <div class="flex items-center gap-3 mb-2">
+                          <div class="relative">
+                            <div class="w-10 h-10 rounded flex items-center justify-center text-theme-muted border-2 border-white/20 bg-white/5 group-hover:border-indigo-400 transition-colors" data-color-preview data-color-var="--text-muted">
+                              <span class="text-lg font-bold">A</span>
+                            </div>
+                            <input type="color" data-color-var="--text-muted" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                          </div>
+                          <div class="flex-1 min-w-0">
+                            <p class="text-xs font-medium text-white truncate"><%= gettext("Gedämpft") %></p>
+                            <p class="text-xs text-slate-400 font-mono">--text-muted</p>
+                          </div>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Accent Colors -->
+                  <div>
+                    <h3 class="text-sm font-semibold text-white mb-3 flex items-center gap-2">
+                      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456zM16.894 20.567L16.5 21.75l-.394-1.183a2.25 2.25 0 00-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 001.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 001.423 1.423l1.183.394-1.183.394a2.25 2.25 0 00-1.423 1.423z" />
+                      </svg>
+                      <%= gettext("Akzentfarben") %>
+                    </h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <button
+                        data-color-picker
+                        data-color-var="--accent-primary"
+                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
+                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                      >
+                        <div class="flex items-center gap-3 mb-2">
+                          <div class="relative">
+                            <div class="w-10 h-10 rounded border-2 border-white/20 group-hover:border-indigo-400 transition-colors" style="background-color: var(--accent-primary);" data-color-preview data-color-var="--accent-primary"></div>
+                            <input type="color" data-color-var="--accent-primary" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                          </div>
+                          <div class="flex-1 min-w-0">
+                            <p class="text-xs font-medium text-white truncate"><%= gettext("Primär") %></p>
+                            <p class="text-xs text-slate-400 font-mono">--accent-primary</p>
+                          </div>
+                        </div>
+                      </button>
+                      <button
+                        data-color-picker
+                        data-color-var="--accent-secondary"
+                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
+                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                      >
+                        <div class="flex items-center gap-3 mb-2">
+                          <div class="relative">
+                            <div class="w-10 h-10 rounded border-2 border-white/20 group-hover:border-indigo-400 transition-colors" style="background-color: var(--accent-secondary);" data-color-preview data-color-var="--accent-secondary"></div>
+                            <input type="color" data-color-var="--accent-secondary" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                          </div>
+                          <div class="flex-1 min-w-0">
+                            <p class="text-xs font-medium text-white truncate"><%= gettext("Sekundär") %></p>
+                            <p class="text-xs text-slate-400 font-mono">--accent-secondary</p>
+                          </div>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Border & Effects -->
+                  <div>
+                    <h3 class="text-sm font-semibold text-white mb-3 flex items-center gap-2">
+                      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                      </svg>
+                      <%= gettext("Rahmen & Effekte") %>
+                    </h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <button
+                        data-color-picker
+                        data-color-var="--border-color"
+                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
+                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                      >
+                        <div class="flex items-center gap-3 mb-2">
+                          <div class="relative">
+                            <div class="w-10 h-10 rounded bg-white/5 border-4 border-theme group-hover:border-indigo-400 transition-colors" data-color-preview data-color-var="--border-color"></div>
+                            <input type="color" data-color-var="--border-color" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                          </div>
+                          <div class="flex-1 min-w-0">
+                            <p class="text-xs font-medium text-white truncate"><%= gettext("Rahmenfarbe") %></p>
+                            <p class="text-xs text-slate-400 font-mono">--border-color</p>
+                          </div>
+                        </div>
+                      </button>
+                      <button
+                        data-color-picker
+                        data-color-var="--shadow-color"
+                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
+                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                      >
+                        <div class="flex items-center gap-3 mb-2">
+                          <div class="relative">
+                            <div class="w-10 h-10 rounded bg-white/5 group-hover:border-indigo-400 transition-colors" style="box-shadow: 0 4px 12px var(--shadow-color);" data-color-preview data-color-var="--shadow-color"></div>
+                            <input type="color" data-color-var="--shadow-color" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                          </div>
+                          <div class="flex-1 min-w-0">
+                            <p class="text-xs font-medium text-white truncate"><%= gettext("Schattenfarbe") %></p>
+                            <p class="text-xs text-slate-400 font-mono">--shadow-color</p>
+                          </div>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Scrollbar Colors -->
+                  <div>
+                    <h3 class="text-sm font-semibold text-white mb-3 flex items-center gap-2">
+                      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 7.5L7.5 3m0 0L12 7.5M7.5 3v13.5m13.5 0L16.5 21m0 0L12 16.5m4.5 4.5V7.5" />
+                      </svg>
+                      <%= gettext("Scrollbar-Farben") %>
+                    </h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <button
+                        data-color-picker
+                        data-color-var="--scrollbar-track"
+                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
+                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                      >
+                        <div class="flex items-center gap-3 mb-2">
+                          <div class="relative">
+                            <div class="w-10 h-10 rounded border-2 border-white/20 group-hover:border-indigo-400 transition-colors" style="background-color: var(--scrollbar-track);" data-color-preview data-color-var="--scrollbar-track"></div>
+                            <input type="color" data-color-var="--scrollbar-track" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                          </div>
+                          <div class="flex-1 min-w-0">
+                            <p class="text-xs font-medium text-white truncate"><%= gettext("Track") %></p>
+                            <p class="text-xs text-slate-400 font-mono">--scrollbar-track</p>
+                          </div>
+                        </div>
+                      </button>
+                      <button
+                        data-color-picker
+                        data-color-var="--scrollbar-thumb"
+                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
+                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                      >
+                        <div class="flex items-center gap-3 mb-2">
+                          <div class="relative">
+                            <div class="w-10 h-10 rounded border-2 border-white/20 group-hover:border-indigo-400 transition-colors" style="background-color: var(--scrollbar-thumb);" data-color-preview data-color-var="--scrollbar-thumb"></div>
+                            <input type="color" data-color-var="--scrollbar-thumb" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                          </div>
+                          <div class="flex-1 min-w-0">
+                            <p class="text-xs font-medium text-white truncate"><%= gettext("Thumb") %></p>
+                            <p class="text-xs text-slate-400 font-mono">--scrollbar-thumb</p>
+                          </div>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           <% end %>
         </main>
       </div>

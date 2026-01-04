@@ -18,6 +18,60 @@
 
 ---
 
+## Current Task: Expand Theme Settings Menu
+
+### Goal
+Expand the theme settings menu in the admin panel to show all customizable theme colors with visual previews.
+
+### Color Categories to Display
+Based on the CSS variables in `app.css`:
+
+1. **Background Colors**
+   - Primary (`--bg-primary`)
+   - Secondary (`--bg-secondary`)
+   - Tertiary (`--bg-tertiary`)
+
+2. **Text Colors**
+   - Primary (`--text-primary`)
+   - Secondary (`--text-secondary`)
+   - Muted (`--text-muted`)
+
+3. **Accent Colors**
+   - Primary (`--accent-primary`)
+   - Secondary (`--accent-secondary`)
+
+4. **Border & Effects**
+   - Border Color (`--border-color`)
+   - Shadow Color (`--shadow-color`)
+
+5. **Scrollbar**
+   - Track (`--scrollbar-track`)
+   - Thumb (`--scrollbar-thumb`)
+
+### Implementation Plan
+
+1. **Expand Theme Section in AdminLive**
+   - Keep the existing theme selection buttons (Dark/Creme)
+   - Add a new "Color Overview" section below the theme selection
+   - Show all color categories with visual color swatches
+   - Use a grid layout for better organization
+
+2. **UI Structure**
+   - Theme selection (existing) → stays as is
+   - New section: "Theme-Farben" (Theme Colors)
+   - Display colors grouped by category
+   - Each color shows:
+     - Color name (German)
+     - Color value (hex/rgba)
+     - Visual swatch with the actual color
+
+3. **Layout**
+   - Use a responsive grid (1-2 columns on mobile, 2-3 on tablet/desktop)
+   - Each category in a card with gradient background
+   - Color swatches with labels
+
+---
+
 ## Implementation Status
 
 ### Phase 1: MVP ✅
@@ -520,6 +574,170 @@ No magic format for auto-import. Solutions:
 1. Individual photo save (long-press → "Add to Photos")
 2. ZIP download + Files app extraction
 3. Web Share API for share sheet
+
+### Open Questions
+
+- Max album size: 1GB? 5GB? Unlimited?
+- Expiration policy: Keep forever vs auto-delete?
+- HEIC handling: Convert to JPEG or keep original?
+
+---
+
+## Phase 7: Theming System ✅ (Completed)
+
+### Overview
+
+Implemented a dynamic theming system using Phoenix LiveView that allows users to switch between themes. The system supports a "creme" theme with creme white background, dark grey/black text, and red highlights.
+
+### User Flow
+
+1. User visits any page
+2. User clicks theme toggle (in burger menu or admin panel)
+3. Theme preference is saved to browser localStorage
+4. UI instantly updates with new color scheme
+5. Theme persists across page navigation and browser sessions
+
+### Technical Implementation
+
+#### 1. Theme Storage
+
+**Browser localStorage** (JavaScript-based):
+- Store theme preference in localStorage
+- Key: `theme` (values: `dark`, `creme`)
+- Default: `creme`
+- Persists across page loads and browser sessions
+- Synced via LiveView push events
+
+#### 2. CSS Architecture
+
+**CSS Custom Properties (CSS Variables)**:
+- Define theme colors as CSS variables
+- Apply variables to root `:root` element
+- Use custom utility classes (`bg-theme-primary`, etc.)
+- Support for both themes via `[data-theme="dark"]` selector
+
+**Color Palette**:
+
+```css
+/* Dark Theme */
+--bg-primary: #0f172a (slate-900)
+--bg-secondary: #1e293b (slate-800)
+--bg-tertiary: #334155 (slate-700)
+--text-primary: #ffffff
+--text-secondary: #cbd5e1 (slate-300)
+--text-muted: #94a3b8 (slate-400)
+--accent-primary: #a855f7 (purple-500)
+--accent-secondary: #ec4899 (pink-500)
+
+/* Creme Theme */
+--bg-primary: #FFF8F0 (creme white)
+--bg-secondary: #F5EDE0 (lighter creme)
+--bg-tertiary: #F0E6D6 (darker creme)
+--text-primary: #1F2937 (dark grey/black)
+--text-secondary: #4B5563 (medium grey)
+--text-muted: #6B7280 (light grey)
+--accent-primary: #DC2626 (red-600)
+--accent-secondary: #B91C1C (red-700)
+```
+
+#### 3. Module Structure
+
+| Module | Purpose |
+|--------|---------|
+| `PhotoShareWeb.Theme` | Context module for theme management |
+| `PhotoShareWeb.Live.ThemeHandler` | Shared event handler for toggle |
+| `PhotoShareWeb.Hooks.ThemeHook` | On-mount hook for theme initialization |
+| Theme-aware CSS classes | Utility classes using CSS variables |
+
+#### 4. Implementation Components
+
+**A. Root Layout Updates** (`root.html.heex`):
+- Add `data-theme` attribute to `<body>` element
+- Use CSS variables for all theme-dependent colors
+- Update via JavaScript when theme changes
+
+**B. Theme Context Module** (`lib/photo_share_web/theme.ex`):
+```elixir
+defmodule PhotoShareWeb.Theme do
+  @themes [:dark, :creme]
+  
+  def get_theme(session), do: session["theme"] || :creme
+  def set_theme(session, theme) when theme in @themes
+  def toggle(session)
+  def available_themes(), do: @themes
+end
+```
+
+**C. LiveView Integration**:
+- Add `:theme` to socket assigns in `mount/3` via on_mount hook
+- Handle `"toggle_theme"` event to update assigns
+- Push event to JavaScript to update localStorage and DOM
+
+**D. Theme Toggle**:
+- Available in admin panel under Theme tab
+- Shows both themes with visual previews
+- Click to toggle between themes
+
+**E. CSS Updates** (`app.css`):
+- Define CSS variables for both themes
+- Use `[data-theme="dark"]` selector for dark theme overrides
+- Custom utility classes for theme-aware styling
+- Smooth transitions between themes
+
+**F. JavaScript Integration** (`app.js`):
+- Read theme from localStorage on page load
+- Apply `data-theme` attribute to body
+- Listen for `theme_changed` push event from LiveView
+- Update localStorage and DOM when theme changes
+
+#### 5. Files Modified
+
+| File | Changes |
+|------|---------|
+| `root.html.heex` | Added theme initialization script |
+| `app.css` | Added CSS variables and theme definitions |
+| `app.js` | Added localStorage theme management |
+| `theme.ex` | Created context module |
+| `theme_handler.ex` | Created shared event handler |
+| `theme_hook.ex` | Created on-mount hook |
+| `admin_live.ex` | Added theme settings UI |
+| All LiveViews | Converted to theme-aware classes |
+
+#### 6. Accessibility Considerations
+
+- ✅ WCAG AA contrast ratios maintained
+- ✅ Focus indicators visible in both themes
+- ✅ Keyboard accessible theme toggle
+
+#### 7. Performance Considerations
+
+- ✅ CSS variables are performant (no JS needed for color changes)
+- ✅ localStorage is lightweight
+- ✅ No database queries required
+- ✅ Instant theme switching (no page reload)
+
+### Dependencies
+
+No new dependencies required. Uses existing:
+- Phoenix LiveView (for state management)
+- Tailwind CSS (for utility classes)
+- CSS Custom Properties (native browser feature)
+
+### Security Considerations
+
+- Theme preference is user-specific (localStorage)
+- No sensitive data in theme choice
+- No XSS risk (theme values are validated)
+
+### Future Enhancements
+
+- [ ] Additional themes (e.g., high contrast, blue theme)
+- [ ] System preference detection (prefers-color-scheme)
+- [ ] Per-user theme preference (if user accounts added)
+- [ ] Theme preview before applying
+- [ ] Custom theme builder (advanced)
+
+---
 
 ### Open Questions
 

@@ -20,12 +20,14 @@ defmodule PhotoShareWeb.AlbumAuthLive do
         # Already authenticated, redirect to album
         {:ok, push_navigate(socket, to: ~p"/album/#{album.slug}")}
       else
+        theme = PhotoShareWeb.Theme.get_theme(session)
         {:ok,
          socket
          |> assign(:page_title, gettext("Passwort eingeben"))
          |> assign(:album, album)
          |> assign(:password, "")
-         |> assign(:error, nil)}
+         |> assign(:error, nil)
+         |> assign(:theme, theme)}
       end
     else
       {:error, :not_found} ->
@@ -50,12 +52,17 @@ defmodule PhotoShareWeb.AlbumAuthLive do
   end
 
   @impl true
+  def handle_event("toggle_theme", _params, socket) do
+    {:noreply, PhotoShareWeb.Live.ThemeHandler.handle_toggle_theme(socket)}
+  end
+
+  @impl true
   def render(assigns) do
     ~H"""
-    <div class="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-4">
+    <div class="min-h-screen bg-theme-primary flex items-center justify-center p-4">
       <!-- Burger Menu -->
       <div class="fixed top-4 right-4 z-50">
-        <.burger_menu current_page={:album_auth} />
+        <.burger_menu current_page={:album_auth} theme={@theme} />
       </div>
 
       <div class="w-full max-w-md">

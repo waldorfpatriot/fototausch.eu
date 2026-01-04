@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html lang="de" class="[scrollbar-gutter:stable]">
+<html lang="de" class="[scrollbar-gutter:stable]" data-theme={to_string(assigns[:theme] || :creme)}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
     <meta name="csrf-token" content={get_csrf_token()} />
-    <meta name="theme-color" content="#0f172a" />
+    <meta name="theme-color" content={if (assigns[:theme] || :creme) == :creme, do: "#FFF8F0", else: "#0f172a"} />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <.live_title default="PhotoShare">
+    <meta name="apple-mobile-web-app-status-bar-style" content={if (assigns[:theme] || :creme) == :creme, do: "default", else: "black-translucent"} />
+    <.live_title default="fototausch">
       {assigns[:page_title]}
     </.live_title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -17,7 +17,7 @@
     <script defer phx-track-static type="text/javascript" src={~p"/assets/app.js"}>
     </script>
   </head>
-  <body class="bg-slate-900 antialiased font-sans">
+  <body class="bg-theme-primary antialiased font-sans">
     {@inner_content}
   </body>
 </html>

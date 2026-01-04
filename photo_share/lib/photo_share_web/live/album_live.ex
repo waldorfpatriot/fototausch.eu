@@ -52,6 +52,9 @@ defmodule PhotoShareWeb.AlbumLive do
   # Pattern matching for authentication check instead of nested if/else
   @spec mount_album(Album.t(), map(), Phoenix.LiveView.Socket.t()) :: {:ok, Phoenix.LiveView.Socket.t()}
   defp mount_album(album, session, socket) do
+    theme = PhotoShareWeb.Theme.get_theme(session)
+    socket = assign(socket, :theme, theme)
+    
     case {Album.password_protected?(album), authenticated?(album, session)} do
       {true, false} ->
         {:ok, push_navigate(socket, to: ~p"/album/#{album.slug}/auth")}
@@ -328,6 +331,11 @@ defmodule PhotoShareWeb.AlbumLive do
     {:noreply, socket}
   end
 
+  @impl true
+  def handle_event("toggle_theme", _params, socket) do
+    {:noreply, PhotoShareWeb.Live.ThemeHandler.handle_toggle_theme(socket)}
+  end
+
   # ===========================================================================
   # handle_info callbacks
   # ===========================================================================
@@ -476,9 +484,9 @@ defmodule PhotoShareWeb.AlbumLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div id="album-container" phx-hook="CacheUploaderName" class="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
+    <div id="album-container" phx-hook="CacheUploaderName" class="min-h-screen bg-theme-primary">
       <!-- Header -->
-      <header class="sticky top-0 z-40 backdrop-blur-xl bg-slate-900/80 border-b border-white/10">
+      <header class="sticky top-0 z-40 backdrop-blur-xl bg-theme-secondary/80 border-b border-theme">
         <div class="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
           <div class="flex items-center gap-4">
             <a href="/" class="flex items-center gap-2 text-white hover:text-purple-400 transition-colors">
@@ -534,7 +542,7 @@ defmodule PhotoShareWeb.AlbumLive do
             </div>
 
             <!-- Burger Menu -->
-            <.burger_menu />
+            <.burger_menu theme={@theme} />
           </div>
         </div>
       </header>
