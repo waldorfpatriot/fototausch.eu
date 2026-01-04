@@ -38,3 +38,6 @@ photo_share-release.tar.gz
 npm-debug.log
 /assets/node_modules/
 
+# Exclude uploaded images
+/priv/static/uploads/
+

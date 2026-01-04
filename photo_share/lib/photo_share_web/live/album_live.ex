@@ -94,6 +94,8 @@ defmodule PhotoShareWeb.AlbumLive do
       |> assign(:lightbox_photo, nil)
       |> assign(:uploading, false)
       |> assign(:upload_progress, 0)
+      |> assign(:selection_mode, false)
+      |> assign(:selected_photos, MapSet.new())
       |> allow_upload(:photos,
           accept: ~w(.jpg .jpeg .png .gif .webp .heic .heif image/jpeg image/png image/gif image/webp image/heic image/heif),
           max_entries: @max_entries,
@@ -336,6 +338,40 @@ defmodule PhotoShareWeb.AlbumLive do
     {:noreply, PhotoShareWeb.Live.ThemeHandler.handle_toggle_theme(socket)}
   end
 
+  @impl true
+  def handle_event("toggle_selection_mode", _params, socket) do
+    new_mode = !socket.assigns.selection_mode
+    {:noreply,
+     socket
+     |> assign(:selection_mode, new_mode)
+     |> assign(:selected_photos, if(new_mode, do: MapSet.new(), else: MapSet.new()))}
+  end
+
+  @impl true
+  def handle_event("toggle_photo_selection", %{"uuid" => uuid}, socket) do
+    selected = socket.assigns.selected_photos
+
+    new_selected =
+      if MapSet.member?(selected, uuid) do
+        MapSet.delete(selected, uuid)
+      else
+        MapSet.put(selected, uuid)
+      end
+
+    {:noreply, assign(socket, :selected_photos, new_selected)}
+  end
+
+  @impl true
+  def handle_event("select_all_photos", _params, socket) do
+    uuids = Enum.map(socket.assigns.filtered_photos, & &1.uuid) |> MapSet.new()
+    {:noreply, assign(socket, :selected_photos, uuids)}
+  end
+
+  @impl true
+  def handle_event("deselect_all_photos", _params, socket) do
+    {:noreply, assign(socket, :selected_photos, MapSet.new())}
+  end
+
   # ===========================================================================
   # handle_info callbacks
   # ===========================================================================
@@ -548,6 +584,45 @@ defmodule PhotoShareWeb.AlbumLive do
       </header>
 
       <main class="max-w-7xl mx-auto px-4 py-8">
+        <!-- Selection Mode Bar -->
+        <%= if @selection_mode do %>
+          <div class="mb-4 p-4 rounded-xl bg-purple-500/20 border border-purple-500/30 flex items-center justify-between">
+            <div class="flex items-center gap-4">
+              <span class="text-white font-medium">
+                <%= ngettext("%{count} Foto ausgewählt", "%{count} Fotos ausgewählt", MapSet.size(@selected_photos), count: MapSet.size(@selected_photos)) %>
+              </span>
+              <button
+                phx-click="select_all_photos"
+                class="text-sm text-purple-300 hover:text-purple-200 transition-colors"
+              >
+                <%= gettext("Alle auswählen") %>
+              </button>
+              <button
+                phx-click="deselect_all_photos"
+                class="text-sm text-purple-300 hover:text-purple-200 transition-colors"
+              >
+                <%= gettext("Alle abwählen") %>
+              </button>
+            </div>
+            <div class="flex items-center gap-3">
+              <%= if MapSet.size(@selected_photos) > 0 do %>
+                <a
+                  href={~p"/album/#{@album.slug}/download?uuids=#{Enum.join(MapSet.to_list(@selected_photos), ",")}"}
+                  class="px-4 py-2 bg-gradient-to-r from-purple-500 to-pink-500 text-white font-medium rounded-lg hover:shadow-lg transition-all"
+                >
+                  <%= gettext("Ausgewählte herunterladen") %>
+                </a>
+              <% end %>
+              <button
+                phx-click="toggle_selection_mode"
+                class="px-4 py-2 bg-white/10 text-white rounded-lg hover:bg-white/20 transition-colors"
+              >
+                <%= gettext("Abbrechen") %>
+              </button>
+            </div>
+          </div>
+        <% end %>
+
         <!-- Filters and Sort Controls -->
         <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
           <!-- Uploader Filters -->
@@ -616,6 +691,19 @@ defmodule PhotoShareWeb.AlbumLive do
                 </svg>
               <% end %>
             </button>
+            <!-- Selection Mode Toggle -->
+            <%= if length(@filtered_photos) > 0 do %>
+              <button
+                phx-click="toggle_selection_mode"
+                class={"px-3 py-1.5 text-sm rounded-lg transition-all #{if @selection_mode, do: "bg-purple-500 text-white", else: "bg-white/5 text-slate-400 hover:text-white hover:bg-white/10"}"}
+              >
+                <%= if @selection_mode do %>
+                  <%= gettext("Auswahl beenden") %>
+                <% else %>
+                  <%= gettext("Auswählen") %>
+                <% end %>
+              </button>
+            <% end %>
           </div>
         </div>
 
@@ -652,16 +740,29 @@ defmodule PhotoShareWeb.AlbumLive do
             <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
               <%= for photo <- @filtered_photos do %>
                 <div
-                  phx-click="open_lightbox"
+                  phx-click={if @selection_mode, do: "toggle_photo_selection", else: "open_lightbox"}
                   phx-value-uuid={photo.uuid}
-                  class="group relative aspect-square rounded-xl overflow-hidden cursor-pointer bg-white/5 hover:ring-2 hover:ring-purple-500 transition-all"
+                  class={"group relative aspect-square rounded-xl overflow-hidden cursor-pointer bg-white/5 transition-all #{if @selection_mode, do: "", else: "hover:ring-2 hover:ring-purple-500"}"}
+                  style={if @selection_mode and MapSet.member?(@selected_photos, photo.uuid), do: "ring-2 ring-purple-500", else: ""}
                 >
                   <img
                     src={~p"/photos/#{photo.uuid}/thumb"}
                     alt={photo.original_filename}
-                    class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    class={"w-full h-full object-cover transition-transform duration-300 #{if @selection_mode, do: "", else: "group-hover:scale-105"}"}
                     loading="lazy"
                   />
+                  <!-- Selection checkbox -->
+                  <%= if @selection_mode do %>
+                    <div class="absolute top-2 right-2 z-10">
+                      <div class={"w-6 h-6 rounded-full flex items-center justify-center transition-all #{if MapSet.member?(@selected_photos, photo.uuid), do: "bg-purple-500", else: "bg-black/50 backdrop-blur-sm"}"}>
+                        <%= if MapSet.member?(@selected_photos, photo.uuid) do %>
+                          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                          </svg>
+                        <% end %>
+                      </div>
+                    </div>
+                  <% end %>
                   <!-- Uploader badge: dot always visible, name on hover -->
                   <%= if photo.uploader do %>
                     <div class="absolute top-2 left-2 flex items-center gap-1.5 pl-1.5 pr-1.5 group-hover:pr-2 py-1 rounded-full bg-black/50 backdrop-blur-sm transition-all">

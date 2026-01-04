@@ -38,8 +38,14 @@ defmodule PhotoShareWeb.DownloadController do
     end
   end
 
+  # Get photos for download based on filter or UUIDs
   # Pattern matching on filter params with safe integer parsing
   @spec get_photos_for_download(integer(), map()) :: [Photo.t()]
+  defp get_photos_for_download(album_id, %{"uuids" => uuids_str}) when is_binary(uuids_str) do
+    uuids = String.split(uuids_str, ",", trim: true)
+    if uuids == [], do: [], else: Albums.get_photos_by_uuids(album_id, uuids)
+  end
+
   defp get_photos_for_download(album_id, %{"filter" => "others", "uploader_id" => uploader_id})
        when is_binary(uploader_id) and uploader_id != "" do
     case safe_parse_integer(uploader_id) do

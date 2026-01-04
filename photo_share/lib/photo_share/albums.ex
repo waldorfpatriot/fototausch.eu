@@ -212,6 +212,18 @@ defmodule PhotoShare.Albums do
   end
 
   @doc """
+  Gets photos by a list of UUIDs for an album.
+  """
+  @spec get_photos_by_uuids(integer(), [String.t()]) :: [Photo.t()]
+  def get_photos_by_uuids(album_id, uuids) when is_list(uuids) do
+    Photo
+    |> where([p], p.album_id == ^album_id and p.uuid in ^uuids)
+    |> order_by([p], asc: p.inserted_at)
+    |> preload(:uploader)
+    |> Repo.all()
+  end
+
+  @doc """
   Lists all photos for an album.
   """
   @spec list_photos(integer()) :: [Photo.t()]

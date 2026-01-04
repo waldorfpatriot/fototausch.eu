@@ -263,6 +263,23 @@ Hooks.ThemeColorPicker = {
     
     // Setup reset button
     this.setupResetButton()
+    
+    // Listen for theme changes to reload colors
+    this.themeObserver = new MutationObserver(() => {
+      this.loadCustomColors()
+      this.setupColorPickers()
+    })
+    
+    this.themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme']
+    })
+  },
+  
+  destroyed() {
+    if (this.themeObserver) {
+      this.themeObserver.disconnect()
+    }
   },
   
   loadCustomColors() {
@@ -349,6 +366,7 @@ Hooks.ThemeColorPicker = {
         }
         
         this.saveCustomColors()
+        this.showSaveConfirmation()
         
         // Update button preview
         const preview = button.querySelector('[data-color-preview]')
@@ -409,9 +427,44 @@ Hooks.ThemeColorPicker = {
       previews.forEach(preview => {
         const varName = preview.dataset.colorVar
         const defaultColor = defaultColors[varName]
-        preview.style.backgroundColor = defaultColor
+        
+        if (varName.includes('text')) {
+          // For text colors, update the text color
+          preview.style.color = this.colorToHex(defaultColor) || defaultColor
+        } else {
+          // For other colors, update background
+          const hexColor = this.colorToHex(defaultColor)
+          preview.style.backgroundColor = hexColor || defaultColor
+        }
       })
     })
+  },
+  
+  showSaveConfirmation() {
+    // Remove existing confirmation if any
+    const existing = this.el.querySelector('.save-confirmation')
+    if (existing) {
+      existing.remove()
+    }
+    
+    // Create confirmation message
+    const confirmation = document.createElement('div')
+    confirmation.className = 'save-confirmation fixed top-4 right-4 bg-green-500/90 text-white px-4 py-2 rounded-lg shadow-lg z-50 flex items-center gap-2 animate-fade-in'
+    confirmation.innerHTML = `
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+      </svg>
+      <span>Gespeichert</span>
+    `
+    
+    document.body.appendChild(confirmation)
+    
+    // Remove after 2 seconds
+    setTimeout(() => {
+      confirmation.style.opacity = '0'
+      confirmation.style.transition = 'opacity 0.3s ease-out'
+      setTimeout(() => confirmation.remove(), 300)
+    }, 2000)
   },
   
   colorToHex(color) {

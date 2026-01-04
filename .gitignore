@@ -1,0 +1,13 @@
+# Exclude image files
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+
+# Exclude album directories with images
+alben/
+
+# Exclude uploaded files
+photo_share/priv/static/uploads/
+

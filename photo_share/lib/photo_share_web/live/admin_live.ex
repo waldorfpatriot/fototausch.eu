@@ -399,21 +399,21 @@ defmodule PhotoShareWeb.AdminLive do
             <button
               phx-click="switch_tab"
               phx-value-tab="albums"
-              class={"px-4 py-2 rounded-lg font-medium transition-colors #{if @active_tab == :albums, do: "bg-indigo-500 text-white", else: "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"}"}
+              class={"px-4 py-2 rounded-lg font-medium transition-colors #{if @active_tab == :albums, do: "bg-accent-primary text-white", else: "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"}"}
             >
               Alben (<%= @album_count %>)
             </button>
             <button
               phx-click="switch_tab"
               phx-value-tab="files"
-              class={"px-4 py-2 rounded-lg font-medium transition-colors #{if @active_tab == :files, do: "bg-indigo-500 text-white", else: "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"}"}
+              class={"px-4 py-2 rounded-lg font-medium transition-colors #{if @active_tab == :files, do: "bg-accent-primary text-white", else: "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"}"}
             >
               <%= gettext("Dateien") %> (<%= length(@photos_with_sync) %>)
             </button>
             <button
               phx-click="switch_tab"
               phx-value-tab="theme"
-              class={"px-4 py-2 rounded-lg font-medium transition-colors #{if @active_tab == :theme, do: "bg-indigo-500 text-white", else: "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"}"}
+              class={"px-4 py-2 rounded-lg font-medium transition-colors #{if @active_tab == :theme, do: "bg-accent-primary text-white", else: "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"}"}
             >
               <%= gettext("Theme") %>
             </button>
@@ -714,7 +714,7 @@ defmodule PhotoShareWeb.AdminLive do
                   <!-- Dark Theme -->
                   <button
                     phx-click="toggle_theme"
-                    class={"p-6 rounded-xl border-2 transition-all text-left #{if @theme == :dark, do: "border-indigo-500 bg-indigo-500/10", else: "border-white/10 bg-white/5 hover:border-white/20"}"}
+                    class={"p-6 rounded-xl border-2 transition-all text-left #{if @theme == :dark, do: "border-accent-primary bg-accent-primary/10", else: "border-white/10 bg-white/5 hover:border-white/20"}"}
                   >
                     <div class="flex items-center gap-4 mb-3">
                       <div class="w-12 h-12 rounded-lg bg-gradient-to-br from-slate-800 to-slate-900 flex items-center justify-center">
@@ -784,7 +784,7 @@ defmodule PhotoShareWeb.AdminLive do
               </div>
 
               <!-- Theme Colors Overview -->
-              <div class="p-6 rounded-2xl bg-gradient-to-br from-purple-500/10 to-purple-500/5 border border-purple-500/20" phx-hook="ThemeColorPicker">
+              <div id="theme-color-picker" class="p-6 rounded-2xl bg-gradient-to-br from-purple-500/10 to-purple-500/5 border border-purple-500/20" phx-hook="ThemeColorPicker">
                 <div class="flex items-center justify-between mb-4">
                   <div>
                     <h2 class="text-lg font-semibold text-white">
@@ -793,11 +793,14 @@ defmodule PhotoShareWeb.AdminLive do
                     <p class="text-sm text-slate-400 mt-1">
                       <%= gettext("Alle konfigurierbaren Farben des aktuellen Themes.") %>
                     </p>
+                    <p class="text-xs text-slate-500 mt-1">
+                      <%= gettext("Änderungen werden automatisch gespeichert.") %>
+                    </p>
                   </div>
                   <button
                     data-reset-theme-colors
                     class="px-4 py-2 rounded-lg bg-red-500/20 hover:bg-red-500/30 border border-red-500/30 text-red-400 text-sm font-medium transition-all flex items-center gap-2"
-                    title="<%= gettext("Alle Farben auf Standard zurücksetzen") %>"
+                    title={gettext("Alle Farben auf Standard zurücksetzen")}
                   >
                     <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
@@ -820,7 +823,7 @@ defmodule PhotoShareWeb.AdminLive do
                         data-color-picker
                         data-color-var="--bg-primary"
                         class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                        title={gettext("Klicken zum Bearbeiten")}
                       >
                         <div class="flex items-center gap-3 mb-2">
                           <div class="relative">
@@ -837,7 +840,7 @@ defmodule PhotoShareWeb.AdminLive do
                         data-color-picker
                         data-color-var="--bg-secondary"
                         class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                        title={gettext("Klicken zum Bearbeiten")}
                       >
                         <div class="flex items-center gap-3 mb-2">
                           <div class="relative">
@@ -854,7 +857,7 @@ defmodule PhotoShareWeb.AdminLive do
                         data-color-picker
                         data-color-var="--bg-tertiary"
                         class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                        title={gettext("Klicken zum Bearbeiten")}
                       >
                         <div class="flex items-center gap-3 mb-2">
                           <div class="relative">
@@ -883,7 +886,7 @@ defmodule PhotoShareWeb.AdminLive do
                         data-color-picker
                         data-color-var="--text-primary"
                         class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                        title={gettext("Klicken zum Bearbeiten")}
                       >
                         <div class="flex items-center gap-3 mb-2">
                           <div class="relative">
@@ -902,7 +905,7 @@ defmodule PhotoShareWeb.AdminLive do
                         data-color-picker
                         data-color-var="--text-secondary"
                         class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                        title={gettext("Klicken zum Bearbeiten")}
                       >
                         <div class="flex items-center gap-3 mb-2">
                           <div class="relative">
@@ -921,7 +924,7 @@ defmodule PhotoShareWeb.AdminLive do
                         data-color-picker
                         data-color-var="--text-muted"
                         class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                        title={gettext("Klicken zum Bearbeiten")}
                       >
                         <div class="flex items-center gap-3 mb-2">
                           <div class="relative">
@@ -952,7 +955,7 @@ defmodule PhotoShareWeb.AdminLive do
                         data-color-picker
                         data-color-var="--accent-primary"
                         class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                        title={gettext("Klicken zum Bearbeiten")}
                       >
                         <div class="flex items-center gap-3 mb-2">
                           <div class="relative">
@@ -969,7 +972,7 @@ defmodule PhotoShareWeb.AdminLive do
                         data-color-picker
                         data-color-var="--accent-secondary"
                         class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                        title={gettext("Klicken zum Bearbeiten")}
                       >
                         <div class="flex items-center gap-3 mb-2">
                           <div class="relative">
@@ -999,7 +1002,7 @@ defmodule PhotoShareWeb.AdminLive do
                         data-color-picker
                         data-color-var="--border-color"
                         class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                        title={gettext("Klicken zum Bearbeiten")}
                       >
                         <div class="flex items-center gap-3 mb-2">
                           <div class="relative">
@@ -1016,7 +1019,7 @@ defmodule PhotoShareWeb.AdminLive do
                         data-color-picker
                         data-color-var="--shadow-color"
                         class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                        title={gettext("Klicken zum Bearbeiten")}
                       >
                         <div class="flex items-center gap-3 mb-2">
                           <div class="relative">
@@ -1045,7 +1048,7 @@ defmodule PhotoShareWeb.AdminLive do
                         data-color-picker
                         data-color-var="--scrollbar-track"
                         class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                        title={gettext("Klicken zum Bearbeiten")}
                       >
                         <div class="flex items-center gap-3 mb-2">
                           <div class="relative">
@@ -1062,7 +1065,7 @@ defmodule PhotoShareWeb.AdminLive do
                         data-color-picker
                         data-color-var="--scrollbar-thumb"
                         class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title="<%= gettext("Klicken zum Bearbeiten") %>"
+                        title={gettext("Klicken zum Bearbeiten")}
                       >
                         <div class="flex items-center gap-3 mb-2">
                           <div class="relative">
