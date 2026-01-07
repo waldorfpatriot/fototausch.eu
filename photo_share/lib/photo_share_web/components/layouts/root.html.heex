@@ -1,12 +1,29 @@
 <!DOCTYPE html>
-<html lang="de" class="[scrollbar-gutter:stable]" data-theme={to_string(assigns[:theme] || :creme)}>
+<html lang="de" class="[scrollbar-gutter:stable]" phx-update="ignore" id="html-root">
   <head>
     <meta charset="utf-8" />
+    <!-- Apply theme from localStorage/cookie immediately to prevent flash of wrong theme -->
+    <script>
+      (function() {
+        // Try localStorage first, then cookie, then default to dark
+        var theme = localStorage.getItem('theme');
+        if (!theme) {
+          var match = document.cookie.match(/theme=(dark|creme)/);
+          theme = match ? match[1] : 'dark';
+          // Sync to localStorage
+          localStorage.setItem('theme', theme);
+        }
+        document.documentElement.setAttribute('data-theme', theme);
+        // Ensure cookie is set
+        var expires = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toUTCString();
+        document.cookie = 'theme=' + theme + '; path=/; expires=' + expires + '; SameSite=Lax';
+      })();
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
     <meta name="csrf-token" content={get_csrf_token()} />
-    <meta name="theme-color" content={if (assigns[:theme] || :creme) == :creme, do: "#FFF8F0", else: "#0f172a"} />
+    <meta name="theme-color" content={if (assigns[:theme] || :dark) == :creme, do: "#FFF8F0", else: "#0f172a"} />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content={if (assigns[:theme] || :creme) == :creme, do: "default", else: "black-translucent"} />
+    <meta name="apple-mobile-web-app-status-bar-style" content={if (assigns[:theme] || :dark) == :creme, do: "default", else: "black-translucent"} />
     <.live_title default="fototausch">
       {assigns[:page_title]}
     </.live_title>

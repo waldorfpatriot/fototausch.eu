@@ -232,7 +232,7 @@ defmodule PhotoShareWeb.CoreComponents do
       type={@type}
       class={[
         "phx-submit-loading:opacity-75 rounded-lg bg-zinc-900 hover:bg-zinc-700 py-2 px-3",
-        "text-sm font-semibold leading-6 text-white active:text-white/80",
+        "text-sm font-semibold leading-6 text-theme-primary active:text-theme-primary/80",
         @class
       ]}
       {@rest}
@@ -693,7 +693,7 @@ defmodule PhotoShareWeb.CoreComponents do
         id="burger-button"
         type="button"
         phx-click={toggle_menu()}
-        class="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
+        class="p-2 rounded-lg bg-surface-hover hover:bg-surface-active text-theme-primary transition-colors"
         aria-label="Menu"
       >
         <svg id="burger-icon" xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
@@ -707,13 +707,13 @@ defmodule PhotoShareWeb.CoreComponents do
       <!-- Dropdown Menu -->
       <div
         id="burger-dropdown"
-        class="hidden absolute right-0 mt-2 w-56 origin-top-right rounded-xl bg-slate-800/95 backdrop-blur-xl border border-white/10 shadow-xl"
+        class="hidden absolute right-0 mt-2 w-56 origin-top-right rounded-xl bg-surface-elevated/95 backdrop-blur-xl border border-theme shadow-xl"
         phx-click-away={hide_menu()}
       >
         <div class="p-2">
           <a
             href="/"
-            class={"flex items-center gap-3 px-4 py-3 rounded-lg transition-colors #{if @current_page == :home, do: "bg-purple-500/20 text-purple-400", else: "text-slate-300 hover:bg-white/5 hover:text-white"}"}
+            class={"flex items-center gap-3 px-4 py-3 rounded-lg transition-colors #{if @current_page == :home, do: "bg-brand-primary/20 text-brand-primary", else: "text-theme-secondary hover:bg-surface hover:text-theme-primary"}"}
           >
             <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -723,7 +723,7 @@ defmodule PhotoShareWeb.CoreComponents do
 
           <a
             href="/admin"
-            class={"flex items-center gap-3 px-4 py-3 rounded-lg transition-colors #{if @current_page == :admin, do: "bg-purple-500/20 text-purple-400", else: "text-slate-300 hover:bg-white/5 hover:text-white"}"}
+            class={"flex items-center gap-3 px-4 py-3 rounded-lg transition-colors #{if @current_page == :admin, do: "bg-brand-primary/20 text-brand-primary", else: "text-theme-secondary hover:bg-surface hover:text-theme-primary"}"}
           >
             <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
               <path stroke-linecap="round" stroke-linejoin="round" d="M10.343 3.94c.09-.542.56-.94 1.11-.94h1.093c.55 0 1.02.398 1.11.94l.149.894c.07.424.384.764.78.93.398.164.855.142 1.205-.108l.737-.527a1.125 1.125 0 011.45.12l.773.774c.39.389.44 1.002.12 1.45l-.527.737c-.25.35-.272.806-.107 1.204.165.397.505.71.93.78l.893.15c.543.09.94.56.94 1.109v1.094c0 .55-.397 1.02-.94 1.11l-.893.149c-.425.07-.765.383-.93.78-.165.398-.143.854.107 1.204l.527.738c.32.447.269 1.06-.12 1.45l-.774.773a1.125 1.125 0 01-1.449.12l-.738-.527c-.35-.25-.806-.272-1.203-.107-.397.165-.71.505-.781.929l-.149.894c-.09.542-.56.94-1.11.94h-1.094c-.55 0-1.019-.398-1.11-.94l-.148-.894c-.071-.424-.384-.764-.781-.93-.398-.164-.854-.142-1.204.108l-.738.527c-.447.32-1.06.269-1.45-.12l-.773-.774a1.125 1.125 0 01-.12-1.45l.527-.737c.25-.35.273-.806.108-1.204-.165-.397-.505-.71-.93-.78l-.894-.15c-.542-.09-.94-.56-.94-1.109v-1.094c0-.55.398-1.02.94-1.11l.894-.149c.424-.07.765-.383.93-.78.165-.398.143-.854-.107-1.204l-.527-.738a1.125 1.125 0 01.12-1.45l.773-.773a1.125 1.125 0 011.45-.12l.737.527c.35.25.807.272 1.204.107.397-.165.71-.505.78-.929l.15-.894z" />
@@ -732,7 +732,7 @@ defmodule PhotoShareWeb.CoreComponents do
             <span class="font-medium"><%= gettext("Albumverwaltung") %></span>
           </a>
 
-          <div class="border-t border-white/10 my-2"></div>
+          <div class="border-t border-theme my-2"></div>
 
           <div class="px-4 py-3">
             <.theme_toggle theme={@theme} />
@@ -769,7 +769,7 @@ defmodule PhotoShareWeb.CoreComponents do
     <button
       type="button"
       phx-click="toggle_theme"
-      class="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-theme-primary transition-colors"
+      class="p-2 rounded-lg bg-surface-hover hover:bg-surface-active text-theme-primary transition-colors"
       aria-label={if @theme == :dark, do: gettext("Zu Creme-Theme wechseln"), else: gettext("Zu Dunkel-Theme wechseln")}
       title={if @theme == :dark, do: gettext("Zu Creme-Theme wechseln"), else: gettext("Zu Dunkel-Theme wechseln")}
     >

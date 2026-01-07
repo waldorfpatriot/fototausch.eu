@@ -2,24 +2,14 @@
 @import "tailwindcss/components";
 @import "tailwindcss/utilities";
 
-/* Theme CSS Variables */
-:root {
-  /* Creme theme (default) */
-  --bg-primary: #FFF8F0;
-  --bg-secondary: #F5EDE0;
-  --bg-tertiary: #F0E6D6;
-  --text-primary: #1F2937;
-  --text-secondary: #4B5563;
-  --text-muted: #6B7280;
-  --accent-primary: #DC2626;
-  --accent-secondary: #B91C1C;
-  --border-color: rgba(31, 41, 55, 0.1);
-  --shadow-color: rgba(0, 0, 0, 0.1);
-  --scrollbar-track: rgba(0, 0, 0, 0.05);
-  --scrollbar-thumb: rgba(0, 0, 0, 0.2);
-}
+/* ============================================================================
+   Theme CSS Variables - Default values for each theme
+   These are defined using [data-theme] selectors so they automatically
+   update when JavaScript changes the data-theme attribute
+   ============================================================================ */
 
-[data-theme="dark"] {
+/* Dark theme (default) */
+[data-theme="dark"], :root {
   --bg-primary: #0f172a;
   --bg-secondary: #1e293b;
   --bg-tertiary: #334155;
@@ -28,24 +18,142 @@
   --text-muted: #94a3b8;
   --accent-primary: #a855f7;
   --accent-secondary: #ec4899;
+  --card-accent-1: #6366f1;
+  --card-accent-2: #8b5cf6;
+  --card-accent-3: #d946ef;
   --border-color: rgba(255, 255, 255, 0.1);
   --shadow-color: rgba(0, 0, 0, 0.3);
   --scrollbar-track: rgba(255, 255, 255, 0.05);
   --scrollbar-thumb: rgba(255, 255, 255, 0.2);
+  --surface: rgba(255, 255, 255, 0.05);
+  --surface-hover: rgba(255, 255, 255, 0.1);
+  --surface-active: rgba(255, 255, 255, 0.15);
+  --surface-elevated: #1e293b;
+  --interactive-bg: rgba(255, 255, 255, 0.05);
+  --interactive-hover: rgba(255, 255, 255, 0.1);
+  --interactive-border: rgba(255, 255, 255, 0.1);
+  --text-on-accent: #ffffff;
+  --icon-default: #94a3b8;
+  --icon-hover: #ffffff;
+  --success: #10b981;
+  --warning: #f59e0b;
+  --error: #ef4444;
+  --info: #3b82f6;
+  --brand-primary: #a855f7;
+  --brand-secondary: #ec4899;
 }
 
-/* Theme-aware utility classes */
+/* Creme/Light theme */
+[data-theme="creme"] {
+  --bg-primary: #FFF8F0;
+  --bg-secondary: #F5EDE0;
+  --bg-tertiary: #F0E6D6;
+  --text-primary: #1F2937;
+  --text-secondary: #4B5563;
+  --text-muted: #6B7280;
+  --accent-primary: #DC2626;
+  --accent-secondary: #B91C1C;
+  --card-accent-1: #4f46e5;
+  --card-accent-2: #7c3aed;
+  --card-accent-3: #c026d3;
+  --border-color: rgba(31, 41, 55, 0.1);
+  --shadow-color: rgba(0, 0, 0, 0.1);
+  --scrollbar-track: rgba(0, 0, 0, 0.05);
+  --scrollbar-thumb: rgba(0, 0, 0, 0.2);
+  --surface: rgba(0, 0, 0, 0.03);
+  --surface-hover: rgba(0, 0, 0, 0.06);
+  --surface-active: rgba(0, 0, 0, 0.09);
+  --surface-elevated: #ffffff;
+  --interactive-bg: rgba(0, 0, 0, 0.03);
+  --interactive-hover: rgba(0, 0, 0, 0.06);
+  --interactive-border: rgba(31, 41, 55, 0.15);
+  --text-on-accent: #ffffff;
+  --icon-default: #6B7280;
+  --icon-hover: #1F2937;
+  --success: #10b981;
+  --warning: #f59e0b;
+  --error: #ef4444;
+  --info: #3b82f6;
+  --brand-primary: #9333ea;
+  --brand-secondary: #db2777;
+}
+
+/* ============================================================================
+   Theme-aware utility classes
+   Replace hardcoded Tailwind color classes with these theme-aware versions
+   ============================================================================ */
+
+/* Background colors */
 .bg-theme-primary { background-color: var(--bg-primary); }
 .bg-theme-secondary { background-color: var(--bg-secondary); }
 .bg-theme-tertiary { background-color: var(--bg-tertiary); }
+
+/* Surface colors (for cards, modals, overlays) */
+.bg-surface { background-color: var(--surface); }
+.bg-surface-hover { background-color: var(--surface-hover); }
+.bg-surface-active { background-color: var(--surface-active); }
+.bg-surface-elevated { background-color: var(--surface-elevated); }
+
+/* Interactive hover states */
+.hover\:bg-surface:hover { background-color: var(--surface); }
+.hover\:bg-surface-hover:hover { background-color: var(--surface-hover); }
+.hover\:bg-surface-active:hover { background-color: var(--surface-active); }
+
+/* Text colors */
 .text-theme-primary { color: var(--text-primary); }
 .text-theme-secondary { color: var(--text-secondary); }
 .text-theme-muted { color: var(--text-muted); }
+.text-on-accent { color: var(--text-on-accent); }
+
+/* Text hover states */
+.hover\:text-theme-primary:hover { color: var(--text-primary); }
+.hover\:text-theme-secondary:hover { color: var(--text-secondary); }
+
+/* Accent colors */
 .bg-accent-primary { background-color: var(--accent-primary); }
 .bg-accent-secondary { background-color: var(--accent-secondary); }
-.accent-theme-primary { color: var(--accent-primary); }
-.accent-theme-secondary { color: var(--accent-secondary); }
+.text-accent-primary { color: var(--accent-primary); }
+.text-accent-secondary { color: var(--accent-secondary); }
+
+/* Brand colors */
+.bg-brand-primary { background-color: var(--brand-primary); }
+.bg-brand-secondary { background-color: var(--brand-secondary); }
+.text-brand-primary { color: var(--brand-primary); }
+.text-brand-secondary { color: var(--brand-secondary); }
+.bg-brand-primary\/20 { background-color: color-mix(in srgb, var(--brand-primary) 20%, transparent); }
+.bg-brand-primary\/30 { background-color: color-mix(in srgb, var(--brand-primary) 30%, transparent); }
+.hover\:border-brand-primary:hover { border-color: var(--brand-primary); }
+
+/* Border colors */
 .border-theme { border-color: var(--border-color); }
+.border-surface { border-color: var(--surface); }
+.border-surface-hover { border-color: var(--surface-hover); }
+.hover\:border-surface-hover:hover { border-color: var(--surface-hover); }
+
+/* Icon colors */
+.text-icon { color: var(--icon-default); }
+.text-icon-hover { color: var(--icon-hover); }
+.hover\:text-icon-hover:hover { color: var(--icon-hover); }
+
+/* Interactive elements (buttons, inputs) */
+.bg-interactive { background-color: var(--interactive-bg); }
+.hover\:bg-interactive-hover:hover { background-color: var(--interactive-hover); }
+.border-interactive { border-color: var(--interactive-border); }
+
+/* Status colors */
+.text-success { color: var(--success); }
+.text-warning { color: var(--warning); }
+.text-error { color: var(--error); }
+.text-info { color: var(--info); }
+.bg-success { background-color: var(--success); }
+.bg-warning { background-color: var(--warning); }
+.bg-error { background-color: var(--error); }
+.bg-info { background-color: var(--info); }
+
+/* Card accent colors */
+.card-accent-1 { color: var(--card-accent-1); }
+.card-accent-2 { color: var(--card-accent-2); }
+.card-accent-3 { color: var(--card-accent-3); }
 
 /* Custom font */
 body {

@@ -8,21 +8,35 @@ defmodule PhotoShareWeb.AdminLive do
   alias PhotoShare.Albums
   alias PhotoShare.Media.{Storage, RemoteStorage}
   alias PhotoShare.Workers.StorageSyncWorker
+  alias PhotoShareWeb.Theme.Colors
+  alias PhotoShareWeb.Live.ThemeHandler
+
+  # Import themed components
+  import PhotoShareWeb.Theme.Components
 
   @impl true
   def mount(_params, session, socket) do
     theme = PhotoShareWeb.Theme.get_theme(session)
+    session_id = get_session_id(session)
+    colors = Colors.get_colors(nil, theme)
+
     albums = Albums.list_albums_with_stats()
     total_storage = Albums.total_storage_used()
     photos_with_sync = Albums.list_all_photos_with_sync()
 
-    # Check storage box connection status asynchronously
-    socket = if connected?(socket) do
-      send(self(), :check_storage_connection)
-      assign(socket, :connection_status, :checking)
-    else
-      assign(socket, :connection_status, :unknown)
-    end
+    # Check storage box connection status asynchronously and subscribe to updates
+    socket =
+      if connected?(socket) do
+        send(self(), :check_storage_connection)
+        Colors.subscribe()
+        ThemeHandler.subscribe()
+        socket
+        |> assign(:connection_status, :checking)
+        # Request theme sync from localStorage (for live navigation)
+        |> ThemeHandler.request_theme_sync()
+      else
+        assign(socket, :connection_status, :unknown)
+      end
 
     {:ok,
      socket
@@ -38,7 +52,18 @@ defmodule PhotoShareWeb.AdminLive do
      |> assign(:photos_with_sync, photos_with_sync)
      |> assign(:active_tab, :albums)
      |> assign(:available_themes, PhotoShareWeb.Theme.available_themes())
-     |> assign(:theme, theme)}
+     |> assign(:theme, theme)
+     |> assign(:session_id, session_id)
+     |> assign(:colors, colors)}
+  end
+
+  # Generate or retrieve session ID for color customizations
+  defp get_session_id(session) do
+    Map.get(session, "live_socket_id") || Map.get(session, "_csrf_token") || generate_session_id()
+  end
+
+  defp generate_session_id do
+    :crypto.strong_rand_bytes(16) |> Base.url_encode64()
   end
 
   @impl true
@@ -53,6 +78,26 @@ defmodule PhotoShareWeb.AdminLive do
     end
 
     {:noreply, assign(socket, :connection_status, status)}
+  end
+
+  @impl true
+  def handle_info({:colors_updated, theme, colors}, socket) do
+    if socket.assigns.theme == theme do
+      {:noreply, assign(socket, :colors, colors)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  @impl true
+  def handle_info({:theme_changed, new_theme}, socket) do
+    colors = Colors.get_colors(nil, new_theme)
+
+    {:noreply,
+     socket
+     |> assign(:theme, new_theme)
+     |> assign(:colors, colors)
+     |> Phoenix.LiveView.push_event("theme_changed", %{theme: to_string(new_theme)})}
   end
 
   @impl true
@@ -154,7 +199,49 @@ defmodule PhotoShareWeb.AdminLive do
 
   @impl true
   def handle_event("toggle_theme", _params, socket) do
-    {:noreply, PhotoShareWeb.Live.ThemeHandler.handle_toggle_theme(socket)}
+    socket = PhotoShareWeb.Live.ThemeHandler.handle_toggle_theme(socket)
+    # Reload colors for the new theme
+    colors = Colors.get_colors(nil, socket.assigns.theme)
+    {:noreply, assign(socket, :colors, colors)}
+  end
+
+  @impl true
+  def handle_event("sync_theme", %{"theme" => theme}, socket) do
+    {:noreply, ThemeHandler.handle_sync_theme(socket, theme)}
+  end
+
+  @impl true
+  def handle_event("set_color", %{"key" => key, "value" => value}, socket) do
+    theme = socket.assigns.theme
+
+    # Convert key to atom safely
+    color_key =
+      try do
+        String.to_existing_atom(key)
+      rescue
+        ArgumentError -> String.to_atom(key)
+      end
+
+    # Update in ETS cache (broadcasts to all subscribers via PubSub)
+    Colors.set_color(nil, theme, color_key, value)
+
+    # Get fresh colors with computed styles
+    colors = Colors.get_colors(nil, theme)
+
+    {:noreply, assign(socket, :colors, colors)}
+  end
+
+  @impl true
+  def handle_event("reset_colors", _params, socket) do
+    theme = socket.assigns.theme
+
+    # Clear custom colors from ETS (broadcasts to all subscribers via PubSub)
+    Colors.reset_colors(nil, theme)
+
+    # Get default colors
+    colors = Colors.get_colors(nil, theme)
+
+    {:noreply, assign(socket, :colors, colors)}
   end
 
   @impl true
@@ -238,11 +325,44 @@ defmodule PhotoShareWeb.AdminLive do
   defp sync_status_badge("both"), do: {gettext("Synchronisiert"), "bg-emerald-500/20 text-emerald-400 border-emerald-500/30"}
   defp sync_status_badge("remote"), do: {gettext("Remote"), "bg-blue-500/20 text-blue-400 border-blue-500/30"}
   defp sync_status_badge("local"), do: {gettext("Lokal"), "bg-amber-500/20 text-amber-400 border-amber-500/30"}
-  defp sync_status_badge(_), do: {gettext("Ausstehend"), "bg-slate-500/20 text-slate-400 border-slate-500/30"}
+  defp sync_status_badge(_), do: {gettext("Ausstehend"), "bg-theme-muted/20 text-theme-muted border-theme"}
 
   @impl true
   def render(assigns) do
     ~H"""
+    <style>
+      :root {
+        --bg-primary: <%= @colors.bg_primary %>;
+        --bg-secondary: <%= @colors.bg_secondary %>;
+        --bg-tertiary: <%= @colors.bg_tertiary %>;
+        --text-primary: <%= @colors.text_primary %>;
+        --text-secondary: <%= @colors.text_secondary %>;
+        --text-muted: <%= @colors.text_muted %>;
+        --accent-primary: <%= @colors.accent_primary %>;
+        --accent-secondary: <%= @colors.accent_secondary %>;
+        --card-accent-1: <%= @colors.card_accent_1 %>;
+        --card-accent-2: <%= @colors.card_accent_2 %>;
+        --card-accent-3: <%= @colors.card_accent_3 %>;
+        --border-color: <%= @colors.border_color %>;
+        --shadow-color: <%= @colors.shadow_color %>;
+        --surface: <%= @colors.surface %>;
+        --surface-hover: <%= @colors.surface_hover %>;
+        --surface-active: <%= @colors.surface_active %>;
+        --surface-elevated: <%= @colors.surface_elevated %>;
+        --interactive-bg: <%= @colors.interactive_bg %>;
+        --interactive-hover: <%= @colors.interactive_hover %>;
+        --interactive-border: <%= @colors.interactive_border %>;
+        --text-on-accent: <%= @colors.text_on_accent %>;
+        --icon-default: <%= @colors.icon_default %>;
+        --icon-hover: <%= @colors.icon_hover %>;
+        --success: <%= @colors.success %>;
+        --warning: <%= @colors.warning %>;
+        --error: <%= @colors.error %>;
+        --info: <%= @colors.info %>;
+        --brand-primary: <%= @colors.brand_primary %>;
+        --brand-secondary: <%= @colors.brand_secondary %>;
+      }
+    </style>
     <div class="min-h-screen bg-theme-primary">
       <!-- Decorative background -->
       <div class="fixed inset-0 overflow-hidden pointer-events-none">
@@ -254,7 +374,7 @@ defmodule PhotoShareWeb.AdminLive do
       <%= if info = Phoenix.Flash.get(@flash, :info) do %>
         <div
           id="admin-flash-info"
-          class="fixed top-4 right-4 z-50 max-w-sm p-4 rounded-xl bg-emerald-500/90 backdrop-blur-sm text-white shadow-lg"
+          class="fixed top-4 right-4 z-50 max-w-sm p-4 rounded-xl bg-emerald-500/90 backdrop-blur-sm text-theme-primary shadow-lg"
           phx-click="lv:clear-flash"
           phx-value-key="info"
         >
@@ -270,7 +390,7 @@ defmodule PhotoShareWeb.AdminLive do
       <%= if error = Phoenix.Flash.get(@flash, :error) do %>
         <div
           id="admin-flash-error"
-          class="fixed top-4 right-4 z-50 max-w-sm p-4 rounded-xl bg-red-500/90 backdrop-blur-sm text-white shadow-lg"
+          class="fixed top-4 right-4 z-50 max-w-sm p-4 rounded-xl bg-red-500/90 backdrop-blur-sm text-theme-primary shadow-lg"
           phx-click="lv:clear-flash"
           phx-value-key="error"
         >
@@ -285,15 +405,15 @@ defmodule PhotoShareWeb.AdminLive do
 
       <div class="relative z-10">
         <!-- Header -->
-        <header class="border-b border-white/5 bg-slate-900/50 backdrop-blur-xl">
+        <header class="border-b border-theme bg-theme-secondary/50 backdrop-blur-xl">
           <div class="max-w-7xl mx-auto px-6 py-5 flex items-center justify-between">
-            <h1 class="text-xl font-semibold text-white tracking-tight"><%= gettext("Albumverwaltung") %></h1>
+            <h1 class="text-xl font-semibold text-theme-primary tracking-tight"><%= gettext("Albumverwaltung") %></h1>
             <div class="flex items-center gap-3">
               <a
                 href="/admin/logout"
                 data-method="delete"
                 data-csrf={Phoenix.Controller.get_csrf_token()}
-                class="px-3 py-2 text-sm font-medium text-slate-400 hover:text-white bg-white/5 hover:bg-white/10 rounded-lg transition-colors"
+                class="px-3 py-2 text-sm font-medium text-theme-muted hover:text-theme-primary bg-surface hover:bg-surface-hover rounded-lg transition-colors"
               >
                 <%= gettext("Abmelden") %>
               </a>
@@ -313,8 +433,8 @@ defmodule PhotoShareWeb.AdminLive do
                   </svg>
                 </div>
                 <div>
-                  <h2 class="text-lg font-semibold text-white"><%= gettext("Hetzner Storage Box") %></h2>
-                  <p class="text-sm text-slate-400"><%= gettext("Modus:") %> <%= storage_mode_label(@storage_mode) %></p>
+                  <h2 class="text-lg font-semibold text-theme-primary"><%= gettext("Hetzner Storage Box") %></h2>
+                  <p class="text-sm text-theme-muted"><%= gettext("Modus:") %> <%= storage_mode_label(@storage_mode) %></p>
                 </div>
               </div>
               <div class="flex items-center gap-2">
@@ -332,7 +452,7 @@ defmodule PhotoShareWeb.AdminLive do
                 <% end %>
                 <button
                   phx-click="refresh_status"
-                  class="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+                  class="p-2 rounded-lg bg-surface hover:bg-surface-hover text-theme-muted hover:text-theme-primary transition-colors"
                   title={gettext("Status aktualisieren")}
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" class={"w-5 h-5 #{if @connection_status == :checking, do: "animate-spin"}"} fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
@@ -344,8 +464,8 @@ defmodule PhotoShareWeb.AdminLive do
 
             <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <!-- Connection Status -->
-              <div class="p-4 rounded-xl bg-white/5 border border-white/5">
-                <p class="text-xs text-slate-500 uppercase tracking-wider mb-1"><%= gettext("Verbindung") %></p>
+              <div class="p-4 rounded-xl bg-surface border border-theme">
+                <p class="text-xs text-theme-muted uppercase tracking-wider mb-1"><%= gettext("Verbindung") %></p>
                 <div class="flex items-center gap-2">
                   <%= case @connection_status do %>
                     <% :connected -> %>
@@ -355,40 +475,40 @@ defmodule PhotoShareWeb.AdminLive do
                       <span class="w-2 h-2 rounded-full bg-red-400"></span>
                       <span class="text-red-400 font-medium"><%= gettext("Getrennt") %></span>
                     <% :disabled -> %>
-                      <span class="w-2 h-2 rounded-full bg-slate-500"></span>
-                      <span class="text-slate-400 font-medium"><%= gettext("Deaktiviert") %></span>
+                      <span class="w-2 h-2 rounded-full bg-theme-muted"></span>
+                      <span class="text-theme-muted font-medium"><%= gettext("Deaktiviert") %></span>
                     <% :checking -> %>
                       <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
                       <span class="text-amber-400 font-medium"><%= gettext("Prüfe...") %></span>
                     <% _ -> %>
-                      <span class="w-2 h-2 rounded-full bg-slate-500"></span>
-                      <span class="text-slate-400 font-medium"><%= gettext("Unbekannt") %></span>
+                      <span class="w-2 h-2 rounded-full bg-theme-muted"></span>
+                      <span class="text-theme-muted font-medium"><%= gettext("Unbekannt") %></span>
                   <% end %>
                 </div>
               </div>
 
               <!-- Synced Files -->
-              <div class="p-4 rounded-xl bg-white/5 border border-white/5">
-                <p class="text-xs text-slate-500 uppercase tracking-wider mb-1"><%= gettext("Synchronisiert") %></p>
+              <div class="p-4 rounded-xl bg-surface border border-theme">
+                <p class="text-xs text-theme-muted uppercase tracking-wider mb-1"><%= gettext("Synchronisiert") %></p>
                 <p class="text-xl font-bold text-emerald-400"><%= @synced_count %></p>
               </div>
 
               <!-- Pending Sync -->
-              <div class="p-4 rounded-xl bg-white/5 border border-white/5">
-                <p class="text-xs text-slate-500 uppercase tracking-wider mb-1"><%= gettext("Ausstehend") %></p>
+              <div class="p-4 rounded-xl bg-surface border border-theme">
+                <p class="text-xs text-theme-muted uppercase tracking-wider mb-1"><%= gettext("Ausstehend") %></p>
                 <p class="text-xl font-bold text-amber-400"><%= @unsynced_count %></p>
               </div>
 
               <!-- Sync Progress -->
-              <div class="p-4 rounded-xl bg-white/5 border border-white/5">
-                <p class="text-xs text-slate-500 uppercase tracking-wider mb-1"><%= gettext("Fortschritt") %></p>
+              <div class="p-4 rounded-xl bg-surface border border-theme">
+                <p class="text-xs text-theme-muted uppercase tracking-wider mb-1"><%= gettext("Fortschritt") %></p>
                 <% total = @synced_count + @unsynced_count %>
                 <% percentage = if total > 0, do: round(@synced_count / total * 100), else: 100 %>
                 <div class="flex items-center gap-2">
-                  <div class="flex-1 h-2 bg-slate-700 rounded-full overflow-hidden">
+                  <div class="flex-1 h-2 bg-theme-tertiary rounded-full overflow-hidden">
                     <div class="h-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all duration-500" style={"width: #{percentage}%"}></div>
                   </div>
-                  <span class="text-sm font-medium text-white"><%= percentage %>%</span>
+                  <span class="text-sm font-medium text-theme-primary"><%= percentage %>%</span>
                 </div>
               </div>
             </div>
@@ -396,88 +516,64 @@ defmodule PhotoShareWeb.AdminLive do
 
           <!-- Tabs -->
           <div class="flex gap-2 mb-6">
-            <button
-              phx-click="switch_tab"
-              phx-value-tab="albums"
-              class={"px-4 py-2 rounded-lg font-medium transition-colors #{if @active_tab == :albums, do: "bg-accent-primary text-white", else: "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"}"}
-            >
+            <.theme_button colors={@colors} active={@active_tab == :albums} phx-click="switch_tab" phx-value-tab="albums">
               Alben (<%= @album_count %>)
-            </button>
-            <button
-              phx-click="switch_tab"
-              phx-value-tab="files"
-              class={"px-4 py-2 rounded-lg font-medium transition-colors #{if @active_tab == :files, do: "bg-accent-primary text-white", else: "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"}"}
-            >
+            </.theme_button>
+            <.theme_button colors={@colors} active={@active_tab == :files} phx-click="switch_tab" phx-value-tab="files">
               <%= gettext("Dateien") %> (<%= length(@photos_with_sync) %>)
-            </button>
-            <button
-              phx-click="switch_tab"
-              phx-value-tab="theme"
-              class={"px-4 py-2 rounded-lg font-medium transition-colors #{if @active_tab == :theme, do: "bg-accent-primary text-white", else: "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"}"}
-            >
+            </.theme_button>
+            <.theme_button colors={@colors} active={@active_tab == :theme} phx-click="switch_tab" phx-value-tab="theme">
               <%= gettext("Theme") %>
-            </button>
+            </.theme_button>
           </div>
 
           <!-- Stats Cards -->
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
-            <div class="p-6 rounded-2xl bg-gradient-to-br from-indigo-500/10 to-indigo-500/5 border border-indigo-500/20">
-              <div class="flex items-center gap-4">
-                <div class="w-12 h-12 rounded-xl bg-indigo-500/20 flex items-center justify-center">
-                  <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
-                  </svg>
-                </div>
-                <div>
-                  <p class="text-sm text-slate-400"><%= gettext("Alben gesamt") %></p>
-                  <p class="text-2xl font-bold text-white"><%= @album_count %></p>
-                </div>
-              </div>
-            </div>
+            <.stat_card colors={@colors} variant={1}>
+              <:icon>
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+                </svg>
+              </:icon>
+              <:label><%= gettext("Alben gesamt") %></:label>
+              <:value><%= @album_count %></:value>
+            </.stat_card>
 
-            <div class="p-6 rounded-2xl bg-gradient-to-br from-violet-500/10 to-violet-500/5 border border-violet-500/20">
-              <div class="flex items-center gap-4">
-                <div class="w-12 h-12 rounded-xl bg-violet-500/20 flex items-center justify-center">
-                  <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-violet-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
-                  </svg>
-                </div>
-                <div>
-                  <p class="text-sm text-slate-400"><%= gettext("Fotos gesamt") %></p>
-                  <p class="text-2xl font-bold text-white"><%= @albums |> Enum.map(& &1.photo_count) |> Enum.sum() %></p>
-                </div>
-              </div>
-            </div>
+            <.stat_card colors={@colors} variant={2}>
+              <:icon>
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+                </svg>
+              </:icon>
+              <:label><%= gettext("Fotos gesamt") %></:label>
+              <:value><%= @albums |> Enum.map(& &1.photo_count) |> Enum.sum() %></:value>
+            </.stat_card>
 
-            <div class="p-6 rounded-2xl bg-gradient-to-br from-fuchsia-500/10 to-fuchsia-500/5 border border-fuchsia-500/20">
-              <div class="flex items-center gap-4">
-                <div class="w-12 h-12 rounded-xl bg-fuchsia-500/20 flex items-center justify-center">
-                  <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-fuchsia-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375m16.5 0v3.75m-16.5-3.75v3.75m16.5 0v3.75C20.25 16.153 16.556 18 12 18s-8.25-1.847-8.25-4.125v-3.75m16.5 0c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125" />
-                  </svg>
-                </div>
-                <div>
-                  <p class="text-sm text-slate-400"><%= gettext("Speicher belegt") %></p>
-                  <p class="text-2xl font-bold text-white"><%= format_file_size(@total_storage) %></p>
-                </div>
-              </div>
-            </div>
+            <.stat_card colors={@colors} variant={3}>
+              <:icon>
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375m16.5 0v3.75m-16.5-3.75v3.75m16.5 0v3.75C20.25 16.153 16.556 18 12 18s-8.25-1.847-8.25-4.125v-3.75m16.5 0c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125" />
+                </svg>
+              </:icon>
+              <:label><%= gettext("Speicher belegt") %></:label>
+              <:value><%= format_file_size(@total_storage) %></:value>
+            </.stat_card>
           </div>
 
           <%= if @active_tab == :albums do %>
           <!-- Albums List -->
           <%= if length(@albums) == 0 do %>
             <div class="flex flex-col items-center justify-center py-20 text-center">
-              <div class="w-20 h-20 mb-6 rounded-2xl bg-white/5 flex items-center justify-center">
-                <svg xmlns="http://www.w3.org/2000/svg" class="w-10 h-10 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1">
+              <div class="w-20 h-20 mb-6 rounded-2xl bg-surface flex items-center justify-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-10 h-10 text-theme-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
                 </svg>
               </div>
-              <h2 class="text-xl font-semibold text-white mb-2"><%= gettext("Noch keine Alben") %></h2>
-              <p class="text-slate-400 mb-6"><%= gettext("Erstelle dein erstes Album, um loszulegen!") %></p>
+              <h2 class="text-xl font-semibold text-theme-primary mb-2"><%= gettext("Noch keine Alben") %></h2>
+              <p class="text-theme-muted mb-6"><%= gettext("Erstelle dein erstes Album, um loszulegen!") %></p>
               <a
                 href="/"
-                class="px-6 py-3 bg-gradient-to-r from-indigo-500 to-violet-500 text-white font-semibold rounded-xl hover:shadow-lg transition-all"
+                class="px-6 py-3 bg-gradient-to-r from-indigo-500 to-violet-500 text-theme-primary font-semibold rounded-xl hover:shadow-lg transition-all"
               >
                 <%= gettext("Album erstellen") %>
               </a>
@@ -485,7 +581,7 @@ defmodule PhotoShareWeb.AdminLive do
           <% else %>
             <div class="space-y-3">
               <%= for %{album: album, photo_count: photo_count, total_size: total_size} <- @albums do %>
-                <div class="group relative p-5 rounded-2xl bg-white/[0.02] hover:bg-white/[0.04] border border-white/5 hover:border-white/10 transition-all">
+                <div class="group relative p-5 rounded-2xl bg-surface hover:bg-surface-hover border border-theme hover:border-theme transition-all">
                   <%= if @confirm_delete == album.id do %>
                     <!-- Delete Confirmation -->
                     <div class="flex items-center justify-between">
@@ -496,21 +592,21 @@ defmodule PhotoShareWeb.AdminLive do
                           </svg>
                         </div>
                         <div>
-                          <p class="text-white font-medium"><%= gettext("Dieses Album löschen?") %></p>
-                          <p class="text-sm text-slate-400"><%= gettext("Dies löscht dauerhaft %{count} Fotos (%{size})", count: photo_count, size: format_file_size(total_size)) %></p>
+                          <p class="text-theme-primary font-medium"><%= gettext("Dieses Album löschen?") %></p>
+                          <p class="text-sm text-theme-muted"><%= gettext("Dies löscht dauerhaft %{count} Fotos (%{size})", count: photo_count, size: format_file_size(total_size)) %></p>
                         </div>
                       </div>
                       <div class="flex items-center gap-2">
                         <button
                           phx-click="cancel_delete"
-                          class="px-4 py-2 text-sm font-medium text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 rounded-lg transition-colors"
+                          class="px-4 py-2 text-sm font-medium text-theme-secondary hover:text-theme-primary bg-surface hover:bg-surface-hover rounded-lg transition-colors"
                         >
                           <%= gettext("Abbrechen") %>
                         </button>
                         <button
                           phx-click="delete_album"
                           phx-value-id={album.id}
-                          class="px-4 py-2 text-sm font-medium text-white bg-red-500 hover:bg-red-600 rounded-lg transition-colors"
+                          class="px-4 py-2 text-sm font-medium text-theme-primary bg-red-500 hover:bg-red-600 rounded-lg transition-colors"
                         >
                           <%= gettext("Löschen") %>
                         </button>
@@ -527,14 +623,14 @@ defmodule PhotoShareWeb.AdminLive do
                         </div>
                         <div class="min-w-0">
                           <div class="flex items-center gap-2">
-                            <p class="text-white font-medium truncate"><%= album.slug %></p>
+                            <p class="text-theme-primary font-medium truncate"><%= album.slug %></p>
                             <%= if album.password_hash do %>
                               <span class="flex-shrink-0 px-2 py-0.5 text-xs font-medium text-amber-400 bg-amber-500/10 rounded-md">
                                 🔒 <%= gettext("Geschützt") %>
                               </span>
                             <% end %>
                           </div>
-                          <div class="flex items-center gap-3 text-sm text-slate-500">
+                          <div class="flex items-center gap-3 text-sm text-theme-muted">
                             <span><%= ngettext("%{count} Foto", "%{count} Fotos", photo_count, count: photo_count) %></span>
                             <span>•</span>
                             <span><%= format_file_size(total_size) %></span>
@@ -551,7 +647,7 @@ defmodule PhotoShareWeb.AdminLive do
                           phx-hook="CopyToClipboard"
                           id={"copy-link-#{album.id}"}
                           data-clipboard-text={url(~p"/album/#{album.slug}")}
-                          class="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+                          class="p-2 rounded-lg bg-surface hover:bg-surface-hover text-theme-muted hover:text-theme-primary transition-colors"
                           title={gettext("Link kopieren")}
                         >
                           <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
@@ -563,7 +659,7 @@ defmodule PhotoShareWeb.AdminLive do
                         <a
                           href={~p"/album/#{album.slug}"}
                           target="_blank"
-                          class="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+                          class="p-2 rounded-lg bg-surface hover:bg-surface-hover text-theme-muted hover:text-theme-primary transition-colors"
                           title={gettext("Album öffnen")}
                         >
                           <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
@@ -575,7 +671,7 @@ defmodule PhotoShareWeb.AdminLive do
                         <button
                           phx-click="confirm_delete"
                           phx-value-id={album.id}
-                          class="p-2 rounded-lg bg-white/5 hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition-colors"
+                          class="p-2 rounded-lg bg-surface hover:bg-red-500/20 text-theme-muted hover:text-red-400 transition-colors"
                           title={gettext("Album löschen")}
                         >
                           <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
@@ -595,31 +691,31 @@ defmodule PhotoShareWeb.AdminLive do
             <!-- Files List with Sync Status -->
             <%= if length(@photos_with_sync) == 0 do %>
               <div class="flex flex-col items-center justify-center py-20 text-center">
-                <div class="w-20 h-20 mb-6 rounded-2xl bg-white/5 flex items-center justify-center">
-                  <svg xmlns="http://www.w3.org/2000/svg" class="w-10 h-10 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1">
+                <div class="w-20 h-20 mb-6 rounded-2xl bg-surface flex items-center justify-center">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-10 h-10 text-theme-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
                   </svg>
                 </div>
-                <h2 class="text-xl font-semibold text-white mb-2"><%= gettext("Noch keine Dateien") %></h2>
-                <p class="text-slate-400"><%= gettext("Lade einige Fotos hoch, um sie hier zu sehen.") %></p>
+                <h2 class="text-xl font-semibold text-theme-primary mb-2"><%= gettext("Noch keine Dateien") %></h2>
+                <p class="text-theme-muted"><%= gettext("Lade einige Fotos hoch, um sie hier zu sehen.") %></p>
               </div>
             <% else %>
-              <div class="overflow-hidden rounded-2xl border border-white/5">
+              <div class="overflow-hidden rounded-2xl border border-theme">
                 <table class="w-full">
-                  <thead class="bg-white/[0.02]">
+                  <thead class="bg-surface">
                     <tr>
-                      <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider"><%= gettext("Datei") %></th>
-                      <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider"><%= gettext("Album") %></th>
-                      <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider"><%= gettext("Größe") %></th>
-                      <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider"><%= gettext("Sync-Status") %></th>
-                      <th class="px-6 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider"><%= gettext("Synchronisiert") %></th>
-                      <th class="px-6 py-4 text-right text-xs font-semibold text-slate-400 uppercase tracking-wider"><%= gettext("Aktionen") %></th>
+                      <th class="px-6 py-4 text-left text-xs font-semibold text-theme-muted uppercase tracking-wider"><%= gettext("Datei") %></th>
+                      <th class="px-6 py-4 text-left text-xs font-semibold text-theme-muted uppercase tracking-wider"><%= gettext("Album") %></th>
+                      <th class="px-6 py-4 text-left text-xs font-semibold text-theme-muted uppercase tracking-wider"><%= gettext("Größe") %></th>
+                      <th class="px-6 py-4 text-left text-xs font-semibold text-theme-muted uppercase tracking-wider"><%= gettext("Sync-Status") %></th>
+                      <th class="px-6 py-4 text-left text-xs font-semibold text-theme-muted uppercase tracking-wider"><%= gettext("Synchronisiert") %></th>
+                      <th class="px-6 py-4 text-right text-xs font-semibold text-theme-muted uppercase tracking-wider"><%= gettext("Aktionen") %></th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-white/5">
                     <%= for photo <- @photos_with_sync do %>
                       <% {label, classes} = sync_status_badge(photo.storage_type) %>
-                      <tr class="hover:bg-white/[0.02] transition-colors">
+                      <tr class="hover:bg-surface transition-colors">
                         <td class="px-6 py-4">
                           <div class="flex items-center gap-3">
                             <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-slate-700 to-slate-800 flex items-center justify-center overflow-hidden flex-shrink-0">
@@ -631,10 +727,10 @@ defmodule PhotoShareWeb.AdminLive do
                               />
                             </div>
                             <div class="min-w-0">
-                              <p class="text-sm text-white font-medium truncate max-w-[200px]" title={photo.original_filename}>
+                              <p class="text-sm text-theme-primary font-medium truncate max-w-[200px]" title={photo.original_filename}>
                                 <%= photo.original_filename %>
                               </p>
-                              <p class="text-xs text-slate-500 font-mono truncate"><%= String.slice(photo.uuid, 0..7) %>...</p>
+                              <p class="text-xs text-theme-muted font-mono truncate"><%= String.slice(photo.uuid, 0..7) %>...</p>
                             </div>
                           </div>
                         </td>
@@ -644,11 +740,11 @@ defmodule PhotoShareWeb.AdminLive do
                               <%= photo.album.slug %>
                             </a>
                           <% else %>
-                            <span class="text-sm text-slate-500">—</span>
+                            <span class="text-sm text-theme-muted">—</span>
                           <% end %>
                         </td>
                         <td class="px-6 py-4">
-                          <span class="text-sm text-slate-300"><%= format_file_size(photo.file_size) %></span>
+                          <span class="text-sm text-theme-secondary"><%= format_file_size(photo.file_size) %></span>
                         </td>
                         <td class="px-6 py-4">
                           <span class={"inline-flex items-center px-2.5 py-1 text-xs font-medium rounded-full border #{classes}"}>
@@ -657,11 +753,11 @@ defmodule PhotoShareWeb.AdminLive do
                         </td>
                         <td class="px-6 py-4">
                           <%= if photo.synced_at do %>
-                            <span class="text-sm text-slate-400" title={format_date(photo.synced_at)}>
+                            <span class="text-sm text-theme-muted" title={format_date(photo.synced_at)}>
                               <%= format_relative_time(photo.synced_at) %>
                             </span>
                           <% else %>
-                            <span class="text-sm text-slate-500">—</span>
+                            <span class="text-sm text-theme-muted">—</span>
                           <% end %>
                         </td>
                         <td class="px-6 py-4 text-right">
@@ -669,14 +765,14 @@ defmodule PhotoShareWeb.AdminLive do
                             <div class="flex items-center justify-end gap-2">
                               <button
                                 phx-click="cancel_delete_photo"
-                                class="px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 rounded-lg transition-colors"
+                                class="px-3 py-1.5 text-xs font-medium text-theme-secondary hover:text-theme-primary bg-surface hover:bg-surface-hover rounded-lg transition-colors"
                               >
                                 <%= gettext("Abbrechen") %>
                               </button>
                               <button
                                 phx-click="delete_photo"
                                 phx-value-uuid={photo.uuid}
-                                class="px-3 py-1.5 text-xs font-medium text-white bg-red-500 hover:bg-red-600 rounded-lg transition-colors"
+                                class="px-3 py-1.5 text-xs font-medium text-theme-primary bg-red-500 hover:bg-red-600 rounded-lg transition-colors"
                               >
                                 <%= gettext("Löschen") %>
                               </button>
@@ -685,7 +781,7 @@ defmodule PhotoShareWeb.AdminLive do
                             <button
                               phx-click="confirm_delete_photo"
                               phx-value-uuid={photo.uuid}
-                              class="p-2 rounded-lg bg-white/5 hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition-colors"
+                              class="p-2 rounded-lg bg-surface hover:bg-red-500/20 text-theme-muted hover:text-red-400 transition-colors"
                               title={gettext("Foto löschen")}
                             >
                               <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
@@ -707,98 +803,37 @@ defmodule PhotoShareWeb.AdminLive do
             <div class="space-y-6">
               <!-- Theme Selection -->
               <div class="p-6 rounded-2xl bg-gradient-to-br from-indigo-500/10 to-indigo-500/5 border border-indigo-500/20">
-                <h2 class="text-lg font-semibold text-white mb-4"><%= gettext("Theme-Einstellungen") %></h2>
-                <p class="text-sm text-slate-400 mb-6"><%= gettext("Wähle ein Theme für die gesamte Anwendung. Die Einstellung wird in deiner Session gespeichert.") %></p>
+                <h2 class="text-lg font-semibold text-theme-primary mb-4"><%= gettext("Theme-Einstellungen") %></h2>
+                <p class="text-sm text-theme-muted mb-6"><%= gettext("Wähle ein Theme für die gesamte Anwendung. Die Einstellung wird in deiner Session gespeichert.") %></p>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <!-- Dark Theme -->
-                  <button
-                    phx-click="toggle_theme"
-                    class={"p-6 rounded-xl border-2 transition-all text-left #{if @theme == :dark, do: "border-accent-primary bg-accent-primary/10", else: "border-white/10 bg-white/5 hover:border-white/20"}"}
-                  >
-                    <div class="flex items-center gap-4 mb-3">
-                      <div class="w-12 h-12 rounded-lg bg-gradient-to-br from-slate-800 to-slate-900 flex items-center justify-center">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-                          <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
-                        </svg>
-                      </div>
-                      <div class="flex-1">
-                        <h3 class="text-white font-semibold"><%= gettext("Dunkel") %></h3>
-                        <p class="text-sm text-slate-400"><%= gettext("Standard-Theme") %></p>
-                      </div>
-                      <%= if @theme == :dark do %>
-                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                      <% end %>
-                    </div>
-                    <div class="flex gap-1">
-                      <div class="w-4 h-4 rounded bg-slate-900"></div>
-                      <div class="w-4 h-4 rounded bg-slate-800"></div>
-                      <div class="w-4 h-4 rounded bg-purple-500"></div>
-                      <div class="w-4 h-4 rounded bg-pink-500"></div>
-                    </div>
-                  </button>
-
-                  <!-- Creme Theme -->
-                  <button
-                    phx-click="toggle_theme"
-                    class={"p-6 rounded-xl border-2 transition-all text-left #{if @theme == :creme, do: "border-indigo-500 bg-indigo-500/10", else: "border-white/10 bg-white/5 hover:border-white/20"}"}
-                  >
-                    <div class="flex items-center gap-4 mb-3">
-                      <div class="w-12 h-12 rounded-lg bg-gradient-to-br from-amber-50 to-amber-100 flex items-center justify-center">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-                          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
-                        </svg>
-                      </div>
-                      <div class="flex-1">
-                        <h3 class="text-white font-semibold"><%= gettext("Creme") %></h3>
-                        <p class="text-sm text-slate-400"><%= gettext("Helles Theme") %></p>
-                      </div>
-                      <%= if @theme == :creme do %>
-                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                      <% end %>
-                    </div>
-                    <div class="flex gap-1">
-                      <div class="w-4 h-4 rounded bg-amber-50"></div>
-                      <div class="w-4 h-4 rounded bg-amber-100"></div>
-                      <div class="w-4 h-4 rounded bg-red-600"></div>
-                      <div class="w-4 h-4 rounded bg-red-700"></div>
-                    </div>
-                  </button>
+                  <.theme_card theme={:dark} current_theme={@theme} colors={@colors} phx-click="toggle_theme" />
+                  <.theme_card theme={:creme} current_theme={@theme} colors={@colors} phx-click="toggle_theme" />
                 </div>
 
-                <div class="mt-6 p-4 rounded-xl bg-white/5 border border-white/10">
+                <div class="mt-6 p-4 rounded-xl bg-surface border border-theme">
                   <div class="flex items-start gap-3">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-slate-400 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-theme-muted flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
                     </svg>
                     <div>
-                      <p class="text-sm text-slate-300 font-medium mb-1"><%= gettext("Hinweis") %></p>
-                      <p class="text-sm text-slate-400"><%= gettext("Die Theme-Einstellung wird in deiner Browser-Session gespeichert und bleibt erhalten, bis du den Browser schließt oder dich abmeldest.") %></p>
+                      <p class="text-sm text-theme-secondary font-medium mb-1"><%= gettext("Hinweis") %></p>
+                      <p class="text-sm text-theme-muted"><%= gettext("Die Theme-Einstellung wird in deiner Browser-Session gespeichert und bleibt erhalten, bis du den Browser schließt oder dich abmeldest.") %></p>
                     </div>
                   </div>
                 </div>
               </div>
 
               <!-- Theme Colors Overview -->
-              <div id="theme-color-picker" class="p-6 rounded-2xl bg-gradient-to-br from-purple-500/10 to-purple-500/5 border border-purple-500/20" phx-hook="ThemeColorPicker">
+              <div class="p-6 rounded-2xl" style={"background: linear-gradient(to bottom right, #{@colors.brand_primary}1a, #{@colors.brand_primary}0d); border: 1px solid #{@colors.brand_primary}33;"}>
                 <div class="flex items-center justify-between mb-4">
                   <div>
-                    <h2 class="text-lg font-semibold text-white">
-                      <%= gettext("Theme-Farben") %>
-                    </h2>
-                    <p class="text-sm text-slate-400 mt-1">
-                      <%= gettext("Alle konfigurierbaren Farben des aktuellen Themes.") %>
-                    </p>
-                    <p class="text-xs text-slate-500 mt-1">
-                      <%= gettext("Änderungen werden automatisch gespeichert.") %>
-                    </p>
+                    <h2 class="text-lg font-semibold text-theme-primary"><%= gettext("Theme-Farben") %></h2>
+                    <p class="text-sm text-theme-muted mt-1"><%= gettext("Alle konfigurierbaren Farben des aktuellen Themes.") %></p>
+                    <p class="text-xs text-theme-muted mt-1"><%= gettext("Änderungen werden automatisch gespeichert.") %></p>
                   </div>
                   <button
-                    data-reset-theme-colors
+                    phx-click="reset_colors"
                     class="px-4 py-2 rounded-lg bg-red-500/20 hover:bg-red-500/30 border border-red-500/30 text-red-400 text-sm font-medium transition-all flex items-center gap-2"
                     title={gettext("Alle Farben auf Standard zurücksetzen")}
                   >
@@ -811,275 +846,47 @@ defmodule PhotoShareWeb.AdminLive do
 
                 <div class="space-y-6">
                   <!-- Background Colors -->
-                  <div>
-                    <h3 class="text-sm font-semibold text-white mb-3 flex items-center gap-2">
-                      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" />
-                      </svg>
-                      <%= gettext("Hintergrundfarben") %>
-                    </h3>
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <button
-                        data-color-picker
-                        data-color-var="--bg-primary"
-                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title={gettext("Klicken zum Bearbeiten")}
-                      >
-                        <div class="flex items-center gap-3 mb-2">
-                          <div class="relative">
-                            <div class="w-10 h-10 rounded bg-theme-primary border-2 border-white/20 group-hover:border-indigo-400 transition-colors" data-color-preview data-color-var="--bg-primary"></div>
-                            <input type="color" data-color-var="--bg-primary" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
-                          </div>
-                          <div class="flex-1 min-w-0">
-                            <p class="text-xs font-medium text-white truncate"><%= gettext("Primär") %></p>
-                            <p class="text-xs text-slate-400 font-mono">--bg-primary</p>
-                          </div>
-                        </div>
-                      </button>
-                      <button
-                        data-color-picker
-                        data-color-var="--bg-secondary"
-                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title={gettext("Klicken zum Bearbeiten")}
-                      >
-                        <div class="flex items-center gap-3 mb-2">
-                          <div class="relative">
-                            <div class="w-10 h-10 rounded bg-theme-secondary border-2 border-white/20 group-hover:border-indigo-400 transition-colors" data-color-preview data-color-var="--bg-secondary"></div>
-                            <input type="color" data-color-var="--bg-secondary" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
-                          </div>
-                          <div class="flex-1 min-w-0">
-                            <p class="text-xs font-medium text-white truncate"><%= gettext("Sekundär") %></p>
-                            <p class="text-xs text-slate-400 font-mono">--bg-secondary</p>
-                          </div>
-                        </div>
-                      </button>
-                      <button
-                        data-color-picker
-                        data-color-var="--bg-tertiary"
-                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title={gettext("Klicken zum Bearbeiten")}
-                      >
-                        <div class="flex items-center gap-3 mb-2">
-                          <div class="relative">
-                            <div class="w-10 h-10 rounded bg-theme-tertiary border-2 border-white/20 group-hover:border-indigo-400 transition-colors" data-color-preview data-color-var="--bg-tertiary"></div>
-                            <input type="color" data-color-var="--bg-tertiary" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
-                          </div>
-                          <div class="flex-1 min-w-0">
-                            <p class="text-xs font-medium text-white truncate"><%= gettext("Tertiär") %></p>
-                            <p class="text-xs text-slate-400 font-mono">--bg-tertiary</p>
-                          </div>
-                        </div>
-                      </button>
-                    </div>
-                  </div>
+                  <.color_section title={gettext("Hintergrundfarben")}>
+                    <:icon><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" /></svg></:icon>
+                    <.color_picker colors={@colors} color_key={:bg_primary} label={gettext("Primär")} var_name="--bg-primary" />
+                    <.color_picker colors={@colors} color_key={:bg_secondary} label={gettext("Sekundär")} var_name="--bg-secondary" />
+                    <.color_picker colors={@colors} color_key={:bg_tertiary} label={gettext("Tertiär")} var_name="--bg-tertiary" />
+                  </.color_section>
 
                   <!-- Text Colors -->
-                  <div>
-                    <h3 class="text-sm font-semibold text-white mb-3 flex items-center gap-2">
-                      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25H12" />
-                      </svg>
-                      <%= gettext("Textfarben") %>
-                    </h3>
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <button
-                        data-color-picker
-                        data-color-var="--text-primary"
-                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title={gettext("Klicken zum Bearbeiten")}
-                      >
-                        <div class="flex items-center gap-3 mb-2">
-                          <div class="relative">
-                            <div class="w-10 h-10 rounded flex items-center justify-center text-theme-primary border-2 border-white/20 bg-white/5 group-hover:border-indigo-400 transition-colors" data-color-preview data-color-var="--text-primary">
-                              <span class="text-lg font-bold">A</span>
-                            </div>
-                            <input type="color" data-color-var="--text-primary" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
-                          </div>
-                          <div class="flex-1 min-w-0">
-                            <p class="text-xs font-medium text-white truncate"><%= gettext("Primär") %></p>
-                            <p class="text-xs text-slate-400 font-mono">--text-primary</p>
-                          </div>
-                        </div>
-                      </button>
-                      <button
-                        data-color-picker
-                        data-color-var="--text-secondary"
-                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title={gettext("Klicken zum Bearbeiten")}
-                      >
-                        <div class="flex items-center gap-3 mb-2">
-                          <div class="relative">
-                            <div class="w-10 h-10 rounded flex items-center justify-center text-theme-secondary border-2 border-white/20 bg-white/5 group-hover:border-indigo-400 transition-colors" data-color-preview data-color-var="--text-secondary">
-                              <span class="text-lg font-bold">A</span>
-                            </div>
-                            <input type="color" data-color-var="--text-secondary" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
-                          </div>
-                          <div class="flex-1 min-w-0">
-                            <p class="text-xs font-medium text-white truncate"><%= gettext("Sekundär") %></p>
-                            <p class="text-xs text-slate-400 font-mono">--text-secondary</p>
-                          </div>
-                        </div>
-                      </button>
-                      <button
-                        data-color-picker
-                        data-color-var="--text-muted"
-                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title={gettext("Klicken zum Bearbeiten")}
-                      >
-                        <div class="flex items-center gap-3 mb-2">
-                          <div class="relative">
-                            <div class="w-10 h-10 rounded flex items-center justify-center text-theme-muted border-2 border-white/20 bg-white/5 group-hover:border-indigo-400 transition-colors" data-color-preview data-color-var="--text-muted">
-                              <span class="text-lg font-bold">A</span>
-                            </div>
-                            <input type="color" data-color-var="--text-muted" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
-                          </div>
-                          <div class="flex-1 min-w-0">
-                            <p class="text-xs font-medium text-white truncate"><%= gettext("Gedämpft") %></p>
-                            <p class="text-xs text-slate-400 font-mono">--text-muted</p>
-                          </div>
-                        </div>
-                      </button>
-                    </div>
-                  </div>
+                  <.color_section title={gettext("Textfarben")}>
+                    <:icon><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25H12" /></svg></:icon>
+                    <.color_picker colors={@colors} color_key={:text_primary} label={gettext("Primär")} var_name="--text-primary" preview_type={:text} />
+                    <.color_picker colors={@colors} color_key={:text_secondary} label={gettext("Sekundär")} var_name="--text-secondary" preview_type={:text} />
+                    <.color_picker colors={@colors} color_key={:text_muted} label={gettext("Gedämpft")} var_name="--text-muted" preview_type={:text} />
+                  </.color_section>
 
                   <!-- Accent Colors -->
                   <div>
-                    <h3 class="text-sm font-semibold text-white mb-3 flex items-center gap-2">
-                      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456zM16.894 20.567L16.5 21.75l-.394-1.183a2.25 2.25 0 00-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 001.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 001.423 1.423l1.183.394-1.183.394a2.25 2.25 0 00-1.423 1.423z" />
-                      </svg>
+                    <h3 class="text-sm font-semibold text-theme-primary mb-3 flex items-center gap-2">
+                      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456zM16.894 20.567L16.5 21.75l-.394-1.183a2.25 2.25 0 00-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 001.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 001.423 1.423l1.183.394-1.183.394a2.25 2.25 0 00-1.423 1.423z" /></svg>
                       <%= gettext("Akzentfarben") %>
                     </h3>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <button
-                        data-color-picker
-                        data-color-var="--accent-primary"
-                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title={gettext("Klicken zum Bearbeiten")}
-                      >
-                        <div class="flex items-center gap-3 mb-2">
-                          <div class="relative">
-                            <div class="w-10 h-10 rounded border-2 border-white/20 group-hover:border-indigo-400 transition-colors" style="background-color: var(--accent-primary);" data-color-preview data-color-var="--accent-primary"></div>
-                            <input type="color" data-color-var="--accent-primary" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
-                          </div>
-                          <div class="flex-1 min-w-0">
-                            <p class="text-xs font-medium text-white truncate"><%= gettext("Primär") %></p>
-                            <p class="text-xs text-slate-400 font-mono">--accent-primary</p>
-                          </div>
-                        </div>
-                      </button>
-                      <button
-                        data-color-picker
-                        data-color-var="--accent-secondary"
-                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title={gettext("Klicken zum Bearbeiten")}
-                      >
-                        <div class="flex items-center gap-3 mb-2">
-                          <div class="relative">
-                            <div class="w-10 h-10 rounded border-2 border-white/20 group-hover:border-indigo-400 transition-colors" style="background-color: var(--accent-secondary);" data-color-preview data-color-var="--accent-secondary"></div>
-                            <input type="color" data-color-var="--accent-secondary" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
-                          </div>
-                          <div class="flex-1 min-w-0">
-                            <p class="text-xs font-medium text-white truncate"><%= gettext("Sekundär") %></p>
-                            <p class="text-xs text-slate-400 font-mono">--accent-secondary</p>
-                          </div>
-                        </div>
-                      </button>
+                      <.color_picker colors={@colors} color_key={:accent_primary} label={gettext("Primär")} var_name="--accent-primary" />
+                      <.color_picker colors={@colors} color_key={:accent_secondary} label={gettext("Sekundär")} var_name="--accent-secondary" />
                     </div>
                   </div>
 
-                  <!-- Border & Effects -->
-                  <div>
-                    <h3 class="text-sm font-semibold text-white mb-3 flex items-center gap-2">
-                      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z" />
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                      </svg>
-                      <%= gettext("Rahmen & Effekte") %>
-                    </h3>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <button
-                        data-color-picker
-                        data-color-var="--border-color"
-                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title={gettext("Klicken zum Bearbeiten")}
-                      >
-                        <div class="flex items-center gap-3 mb-2">
-                          <div class="relative">
-                            <div class="w-10 h-10 rounded bg-white/5 border-4 border-theme group-hover:border-indigo-400 transition-colors" data-color-preview data-color-var="--border-color"></div>
-                            <input type="color" data-color-var="--border-color" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
-                          </div>
-                          <div class="flex-1 min-w-0">
-                            <p class="text-xs font-medium text-white truncate"><%= gettext("Rahmenfarbe") %></p>
-                            <p class="text-xs text-slate-400 font-mono">--border-color</p>
-                          </div>
-                        </div>
-                      </button>
-                      <button
-                        data-color-picker
-                        data-color-var="--shadow-color"
-                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title={gettext("Klicken zum Bearbeiten")}
-                      >
-                        <div class="flex items-center gap-3 mb-2">
-                          <div class="relative">
-                            <div class="w-10 h-10 rounded bg-white/5 group-hover:border-indigo-400 transition-colors" style="box-shadow: 0 4px 12px var(--shadow-color);" data-color-preview data-color-var="--shadow-color"></div>
-                            <input type="color" data-color-var="--shadow-color" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
-                          </div>
-                          <div class="flex-1 min-w-0">
-                            <p class="text-xs font-medium text-white truncate"><%= gettext("Schattenfarbe") %></p>
-                            <p class="text-xs text-slate-400 font-mono">--shadow-color</p>
-                          </div>
-                        </div>
-                      </button>
-                    </div>
-                  </div>
+                  <!-- Brand Colors -->
+                  <.color_section title={gettext("Markenfarben")}>
+                    <:icon><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9.53 16.122a3 3 0 00-5.78 1.128 2.25 2.25 0 01-2.4 2.245 4.5 4.5 0 008.4-2.245c0-.399-.078-.78-.22-1.128zm0 0a15.998 15.998 0 003.388-1.62m-5.043-.025a15.994 15.994 0 011.622-3.395m3.42 3.42a15.995 15.995 0 004.764-4.648l3.876-5.814a1.151 1.151 0 00-1.597-1.597L14.146 6.32a15.996 15.996 0 00-4.649 4.764m3.42 3.42a6.776 6.776 0 00-3.42-3.42" /></svg></:icon>
+                    <.color_picker colors={@colors} color_key={:brand_primary} label={gettext("Primär")} var_name="--brand-primary" />
+                    <.color_picker colors={@colors} color_key={:brand_secondary} label={gettext("Sekundär")} var_name="--brand-secondary" />
+                  </.color_section>
 
-                  <!-- Scrollbar Colors -->
-                  <div>
-                    <h3 class="text-sm font-semibold text-white mb-3 flex items-center gap-2">
-                      <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 7.5L7.5 3m0 0L12 7.5M7.5 3v13.5m13.5 0L16.5 21m0 0L12 16.5m4.5 4.5V7.5" />
-                      </svg>
-                      <%= gettext("Scrollbar-Farben") %>
-                    </h3>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <button
-                        data-color-picker
-                        data-color-var="--scrollbar-track"
-                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title={gettext("Klicken zum Bearbeiten")}
-                      >
-                        <div class="flex items-center gap-3 mb-2">
-                          <div class="relative">
-                            <div class="w-10 h-10 rounded border-2 border-white/20 group-hover:border-indigo-400 transition-colors" style="background-color: var(--scrollbar-track);" data-color-preview data-color-var="--scrollbar-track"></div>
-                            <input type="color" data-color-var="--scrollbar-track" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
-                          </div>
-                          <div class="flex-1 min-w-0">
-                            <p class="text-xs font-medium text-white truncate"><%= gettext("Track") %></p>
-                            <p class="text-xs text-slate-400 font-mono">--scrollbar-track</p>
-                          </div>
-                        </div>
-                      </button>
-                      <button
-                        data-color-picker
-                        data-color-var="--scrollbar-thumb"
-                        class="p-3 rounded-lg bg-white/5 border border-white/10 hover:border-indigo-500/50 hover:bg-white/10 transition-all cursor-pointer text-left w-full group"
-                        title={gettext("Klicken zum Bearbeiten")}
-                      >
-                        <div class="flex items-center gap-3 mb-2">
-                          <div class="relative">
-                            <div class="w-10 h-10 rounded border-2 border-white/20 group-hover:border-indigo-400 transition-colors" style="background-color: var(--scrollbar-thumb);" data-color-preview data-color-var="--scrollbar-thumb"></div>
-                            <input type="color" data-color-var="--scrollbar-thumb" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
-                          </div>
-                          <div class="flex-1 min-w-0">
-                            <p class="text-xs font-medium text-white truncate"><%= gettext("Thumb") %></p>
-                            <p class="text-xs text-slate-400 font-mono">--scrollbar-thumb</p>
-                          </div>
-                        </div>
-                      </button>
-                    </div>
-                  </div>
+                  <!-- Card Accent Colors -->
+                  <.color_section title={gettext("Karten-Akzentfarben")}>
+                    <:icon><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" /></svg></:icon>
+                    <.color_picker colors={@colors} color_key={:card_accent_1} label={gettext("Karte 1")} var_name="--card-accent-1" />
+                    <.color_picker colors={@colors} color_key={:card_accent_2} label={gettext("Karte 2")} var_name="--card-accent-2" />
+                    <.color_picker colors={@colors} color_key={:card_accent_3} label={gettext("Karte 3")} var_name="--card-accent-3" />
+                  </.color_section>
                 </div>
               </div>
             </div>

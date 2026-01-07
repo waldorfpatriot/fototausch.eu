@@ -1,0 +1,13 @@
+{
+  "creme": {},
+  "dark": {
+    "accent_primary": "#55f7ab",
+    "accent_secondary": "#46cbec",
+    "bg_primary": "#001442",
+    "brand_primary": "#55f7e4",
+    "brand_secondary": "#c20563",
+    "card_accent_1": "#ccffee",
+    "card_accent_2": "#b7f2ab",
+    "card_accent_3": "#cdffb8"
+  }
+}

@@ -1,14 +1,14 @@
 defmodule PhotoShareWeb.Theme do
   @moduledoc """
   Context module for theme management.
-  
-  Handles theme storage and retrieval from session.
+
+  Handles theme storage and retrieval from session or cookies.
   """
 
   @themes [:dark, :creme]
 
   @doc """
-  Gets the current theme from session, defaults to :creme.
+  Gets the current theme from session, defaults to :dark.
   """
   def get_theme(session) when is_map(session) do
     case Map.get(session, "theme") do
@@ -16,11 +16,23 @@ defmodule PhotoShareWeb.Theme do
       :creme -> :creme
       "dark" -> :dark
       "creme" -> :creme
-      _ -> :creme
+      _ -> :dark
     end
   end
 
-  def get_theme(_), do: :creme
+  def get_theme(_), do: :dark
+
+  @doc """
+  Gets the current theme from cookies (set by JavaScript).
+  This is preferred over session for cross-tab sync.
+  """
+  def get_theme_from_cookies(conn) do
+    case conn.cookies["theme"] do
+      "creme" -> :creme
+      "dark" -> :dark
+      _ -> :dark
+    end
+  end
 
   @doc """
   Sets the theme in session.

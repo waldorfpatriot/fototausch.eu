@@ -1,11 +1,13 @@
 defmodule PhotoShareWeb.Router do
   use PhotoShareWeb, :router
 
-  alias PhotoShareWeb.Plugs.{AdminAuth, AlbumAuth, RateLimit, SecurityHeaders}
+  alias PhotoShareWeb.Plugs.{AdminAuth, AlbumAuth, RateLimit, SecurityHeaders, ThemePlug}
 
   pipeline :browser do
     plug :accepts, ["html"]
     plug :fetch_session
+    plug :fetch_cookies
+    plug ThemePlug
     plug :fetch_live_flash
     plug :put_root_layout, html: {PhotoShareWeb.Layouts, :root}
     plug :protect_from_forgery

@@ -10,6 +10,8 @@ defmodule PhotoShare.Application do
     children = [
       PhotoShareWeb.Telemetry,
       PhotoShare.Repo,
+      # Theme colors ETS cache
+      PhotoShareWeb.Theme.Colors,
       {DNSCluster, query: Application.get_env(:photo_share, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: PhotoShare.PubSub},
       # Start the Finch HTTP client for sending emails
