@@ -9,6 +9,7 @@ defmodule PhotoShareWeb.UploadController do
   require Logger
 
   alias PhotoShare.Albums
+  alias PhotoShare.Albums.Album
   alias PhotoShare.Media.{Storage, Thumbnail, ContentType}
   alias PhotoShare.Workers.PreviewGenerationWorker
 
@@ -20,8 +21,11 @@ defmodule PhotoShareWeb.UploadController do
   """
   def create(conn, %{"slug" => slug} = params) do
     with {:ok, album} <- get_album(slug),
+         :ok <- check_album_auth(conn, album),
          {:ok, file} <- get_uploaded_file(params),
+         :ok <- validate_content_type(file),
          :ok <- validate_file_size(file),
+         :ok <- validate_uuid(params["key"]),
          {:ok, result} <- process_upload(album, file, params) do
       json(conn, %{
         status: "ok",
@@ -44,6 +48,21 @@ defmodule PhotoShareWeb.UploadController do
         |> put_status(:request_entity_too_large)
         |> json(%{status: "error", message: "File too large (max 200MB)"})
 
+      {:error, :unauthorized} ->
+        conn
+        |> put_status(:forbidden)
+        |> json(%{status: "error", message: "Album authentication required"})
+
+      {:error, :invalid_content_type} ->
+        conn
+        |> put_status(:unsupported_media_type)
+        |> json(%{status: "error", message: "Invalid file type. Allowed: JPEG, PNG, GIF, WebP, HEIC"})
+
+      {:error, :invalid_uuid} ->
+        conn
+        |> put_status(:bad_request)
+        |> json(%{status: "error", message: "Invalid upload key format"})
+
       {:error, reason} ->
         Logger.error("Upload failed: #{inspect(reason)}")
         conn
@@ -61,6 +80,39 @@ defmodule PhotoShareWeb.UploadController do
 
   defp get_uploaded_file(%{"file" => %Plug.Upload{} = upload}), do: {:ok, upload}
   defp get_uploaded_file(_), do: {:error, :no_file}
+
+  # Check if user is authenticated for password-protected albums
+  defp check_album_auth(conn, album) do
+    if Album.password_protected?(album) do
+      authenticated_albums = Plug.Conn.get_session(conn, "authenticated_albums") || []
+
+      if album.slug in authenticated_albums do
+        :ok
+      else
+        {:error, :unauthorized}
+      end
+    else
+      :ok
+    end
+  end
+
+  # Validate content type is an allowed image type
+  defp validate_content_type(%Plug.Upload{content_type: content_type}) do
+    if ContentType.allowed?(content_type) do
+      :ok
+    else
+      {:error, :invalid_content_type}
+    end
+  end
+
+  # Validate UUID format if provided
+  defp validate_uuid(nil), do: :ok
+  defp validate_uuid(key) do
+    case Ecto.UUID.cast(key) do
+      {:ok, _} -> :ok
+      :error -> {:error, :invalid_uuid}
+    end
+  end
 
   defp validate_file_size(%Plug.Upload{path: path}) do
     case File.stat(path) do

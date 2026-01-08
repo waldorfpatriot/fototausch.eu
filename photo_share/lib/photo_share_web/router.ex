@@ -19,6 +19,16 @@ defmodule PhotoShareWeb.Router do
     plug :accepts, ["json"]
   end
 
+  # API with session support (for authenticated uploads)
+  pipeline :api_with_session do
+    plug :accepts, ["json"]
+    plug :fetch_session
+  end
+
+  pipeline :rate_limit_upload do
+    plug RateLimit, bucket: :upload, limit: 100, period: 900_000  # 100 uploads per 15 minutes
+  end
+
   pipeline :admin_auth do
     plug AdminAuth
   end
@@ -94,9 +104,9 @@ defmodule PhotoShareWeb.Router do
     get "/health", HealthController, :check
   end
 
-  # File upload endpoint for sequential uploads
+  # File upload endpoint for sequential uploads (with session for auth and rate limiting)
   scope "/api/upload", PhotoShareWeb do
-    pipe_through :api
+    pipe_through [:api_with_session, :rate_limit_upload]
 
     post "/:slug", UploadController, :create
   end
