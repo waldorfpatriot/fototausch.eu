@@ -176,18 +176,151 @@ Hooks.ProgressiveImage = {
   }
 }
 
+// Sequential upload handler - uploads files one at a time instead of all in parallel
+// When user selects multiple files, they're all visible in the list
+// When they click "Upload", files are uploaded sequentially (one finishes before next starts)
+Hooks.SequentialUpload = {
+  mounted() {
+    this.submitBtn = this.el.querySelector('#upload-submit-btn')
+    this.progressEl = this.el.querySelector('#sequential-progress')
+    this.progressText = this.el.querySelector('[data-progress-text]')
+  },
+
+  showProgress(current, total) {
+    if (this.progressEl) {
+      this.progressEl.classList.remove('hidden')
+    }
+    if (this.submitBtn) {
+      this.submitBtn.disabled = true
+      this.submitBtn.classList.add('opacity-50')
+    }
+    if (this.progressText) {
+      this.progressText.textContent = `Hochladen... ${current}/${total}`
+    }
+  },
+
+  hideProgress() {
+    if (this.progressEl) {
+      this.progressEl.classList.add('hidden')
+    }
+    if (this.submitBtn) {
+      this.submitBtn.disabled = false
+      this.submitBtn.classList.remove('opacity-50')
+    }
+  }
+}
+
+// Sequential uploader for LiveView external uploads
+// This uploader receives all entries and uploads them one at a time to the server
+function SequentialUploader(entries, onViewError) {
+  // Get the hook element for UI updates
+  const form = document.getElementById('upload-form')
+  const progressEl = document.getElementById('sequential-progress')
+  const progressText = document.querySelector('[data-progress-text]')
+  const submitBtn = document.getElementById('upload-submit-btn')
+
+  const total = entries.length
+  let completed = 0
+
+  function showProgress(current, total) {
+    if (progressEl) progressEl.classList.remove('hidden')
+    if (submitBtn) {
+      submitBtn.disabled = true
+      submitBtn.classList.add('opacity-50')
+    }
+    if (progressText) {
+      progressText.textContent = `Hochladen... ${current}/${total}`
+    }
+  }
+
+  function hideProgress() {
+    if (progressEl) progressEl.classList.add('hidden')
+    if (submitBtn) {
+      submitBtn.disabled = false
+      submitBtn.classList.remove('opacity-50')
+    }
+  }
+
+  // Upload entries one at a time (sequential)
+  async function uploadSequentially() {
+    showProgress(0, total)
+
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i]
+      showProgress(i + 1, total)
+
+      try {
+        await uploadEntry(entry)
+        completed++
+        console.log(`[SequentialUploader] Uploaded ${completed}/${total}: ${entry.file.name}`)
+      } catch (error) {
+        console.error(`[SequentialUploader] Failed to upload ${entry.file.name}:`, error)
+        entry.error(error.message || "Upload failed")
+      }
+    }
+
+    hideProgress()
+    console.log(`[SequentialUploader] All uploads complete: ${completed}/${total}`)
+  }
+
+  // Upload a single entry to the server
+  function uploadEntry(entry) {
+    return new Promise((resolve, reject) => {
+      const { meta, file } = entry
+      const formData = new FormData()
+      formData.append("file", file)
+      formData.append("key", meta.key)
+      formData.append("uploader_name", meta.uploader_name || "")
+
+      const xhr = new XMLHttpRequest()
+
+      // Track upload progress
+      xhr.upload.addEventListener("progress", (event) => {
+        if (event.lengthComputable) {
+          const percent = Math.round((event.loaded / event.total) * 100)
+          entry.progress(percent)
+        }
+      })
+
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          entry.progress(100)
+          resolve()
+        } else {
+          try {
+            const response = JSON.parse(xhr.responseText)
+            reject(new Error(response.message || `Upload failed with status ${xhr.status}`))
+          } catch {
+            reject(new Error(`Upload failed with status ${xhr.status}`))
+          }
+        }
+      }
+
+      xhr.onerror = () => {
+        reject(new Error("Network error during upload"))
+      }
+
+      xhr.open("POST", meta.url, true)
+      xhr.send(formData)
+    })
+  }
+
+  // Start the sequential upload
+  uploadSequentially()
+}
+
 // Fast upload previews using object URLs instead of data URLs
 // This avoids reading the entire file into memory for preview generation
 Hooks.FastUploadPreview = {
   mounted() {
     this.objectUrls = new Map()
-    
+
     // Watch for file input changes
     this.fileInput = this.el.querySelector('input[type="file"]')
     if (this.fileInput) {
       this.fileInput.addEventListener("change", (e) => this.handleFiles(e.target.files))
     }
-    
+
     // Also handle drag and drop
     this.el.addEventListener("drop", (e) => {
       if (e.dataTransfer && e.dataTransfer.files) {
@@ -196,14 +329,14 @@ Hooks.FastUploadPreview = {
       }
     })
   },
-  
+
   handleFiles(files) {
     // Create object URLs for each file and store them
     Array.from(files).forEach((file, index) => {
       if (file.type.startsWith("image/")) {
         const objectUrl = URL.createObjectURL(file)
         this.objectUrls.set(file.name, objectUrl)
-        
+
         // Push event to LiveView with the object URL
         this.pushEvent("fast_preview_ready", {
           name: file.name,
@@ -212,7 +345,7 @@ Hooks.FastUploadPreview = {
       }
     })
   },
-  
+
   destroyed() {
     // Revoke all object URLs to free memory
     this.objectUrls.forEach((url) => URL.revokeObjectURL(url))
@@ -332,7 +465,10 @@ Hooks.PushSubscription = {
 let liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: Hooks
+  hooks: Hooks,
+  uploaders: {
+    SequentialUploader: SequentialUploader
+  }
 })
 
 // Show progress bar on live navigation and form submits

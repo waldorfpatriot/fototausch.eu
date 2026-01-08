@@ -9,8 +9,7 @@ defmodule PhotoShareWeb.AlbumLive do
 
   alias PhotoShare.Albums
   alias PhotoShare.Albums.{Album, Photo}
-  alias PhotoShare.Media.{ContentType, Storage, Thumbnail}
-  alias PhotoShare.Workers.PreviewGenerationWorker
+  alias PhotoShare.Media.ContentType
   alias PhotoShareWeb.Theme.Colors
   alias PhotoShareWeb.Live.ThemeHandler
 
@@ -118,7 +117,8 @@ defmodule PhotoShareWeb.AlbumLive do
           max_file_size: @max_file_size,
           chunk_timeout: 60_000,
           auto_upload: false,
-          progress: &handle_progress/3
+          progress: &handle_progress/3,
+          external: &presign_upload/2
         )
 
     if connected?(socket) do
@@ -129,14 +129,42 @@ defmodule PhotoShareWeb.AlbumLive do
     {:ok, socket}
   end
 
-  # Handle upload progress
+  # Handle upload progress - track which file is currently uploading
   defp handle_progress(:photos, entry, socket) do
     if entry.done? do
       Logger.debug("Upload complete: #{entry.client_name}")
+      # Notify JavaScript that this entry finished uploading
+      {:noreply, push_event(socket, "entry_uploaded", %{ref: entry.ref, name: entry.client_name})}
     else
       Logger.debug("Upload progress: #{entry.client_name} - #{entry.progress}%")
+      {:noreply, socket}
     end
-    {:noreply, socket}
+  end
+
+  # Generate presigned upload URL for external upload
+  # This allows JavaScript to control when each file is uploaded (sequential upload)
+  defp presign_upload(entry, socket) do
+    album = socket.assigns.album
+    uploader_name = socket.assigns.uploader_name
+
+    # Generate a unique upload key for this file
+    upload_key = Ecto.UUID.generate()
+    extension = ContentType.extension(entry.client_type)
+
+    # The upload URL that JavaScript will POST to
+    upload_url = "/api/upload/#{album.slug}"
+
+    # Metadata to pass to the JavaScript uploader
+    meta = %{
+      uploader: "SequentialUploader",
+      key: upload_key,
+      extension: extension,
+      album_id: album.id,
+      uploader_name: uploader_name,
+      url: upload_url
+    }
+
+    {:ok, meta, socket}
   end
 
   @impl true
@@ -210,38 +238,39 @@ defmodule PhotoShareWeb.AlbumLive do
     album = socket.assigns.album
     uploader_name = socket.assigns.uploader_name
 
-    # Get or create uploader
-    {:ok, uploader} = Albums.get_or_create_uploader(album.id, uploader_name)
-
+    # With external uploads, files are already uploaded by UploadController
+    # Just consume entries to mark them complete and count successful uploads
     upload_results =
-      consume_uploaded_entries(socket, :photos, fn %{path: path}, entry ->
-        process_upload(album, uploader, path, entry)
+      consume_uploaded_entries(socket, :photos, fn _meta, entry ->
+        # Files were already uploaded externally - just return the entry info
+        {:ok, entry.client_name}
       end)
 
-    # Count successful uploads
-    # Note: consume_uploaded_entries unwraps {:ok, value} tuples, so we check for the struct directly
-    {successes, failures} = Enum.split_with(upload_results, &match?(%Photo{}, &1))
-    success_count = length(successes)
-    failure_count = length(failures)
+    success_count = length(upload_results)
 
-    # Log failures
-    if failure_count > 0 do
-      Logger.warning("Failed to process #{failure_count} photo upload(s) for album #{album.id}")
+    # Get or update current uploader for download filtering
+    uploader = case Albums.get_or_create_uploader(album.id, uploader_name) do
+      {:ok, u} -> u
+      _ -> nil
     end
 
-    # Broadcast update to other viewers
-    Phoenix.PubSub.broadcast(PhotoShare.PubSub, "album:#{album.id}", :photos_updated)
-
-    # Refresh photos list
+    # Refresh photos list (photos were created by UploadController)
     photos = Albums.list_photos(album.id)
     uploaders = Albums.list_uploaders(album.id)
+    filtered = apply_filters(photos, socket.assigns.filter_uploader_id, socket.assigns.sort_by, socket.assigns.sort_direction)
 
-    flash_message = build_upload_flash_message(success_count, failure_count)
+    flash_message = ngettext(
+      "%{count} Foto erfolgreich hochgeladen!",
+      "%{count} Fotos erfolgreich hochgeladen!",
+      success_count,
+      count: success_count
+    )
 
     {:noreply,
      socket
      |> assign(:photos, photos)
      |> assign(:uploaders, uploaders)
+     |> assign(:filtered_photos, filtered)
      |> assign(:current_uploader_id, uploader && uploader.id)
      |> assign(:show_upload_modal, false)
      |> put_flash(:info, flash_message)}
@@ -432,70 +461,6 @@ defmodule PhotoShareWeb.AlbumLive do
   # ===========================================================================
   # Private Helpers
   # ===========================================================================
-
-  @spec process_upload(Album.t(), map() | nil, String.t(), map()) :: {:ok, Photo.t()} | {:error, term()}
-  defp process_upload(album, uploader, path, entry) do
-    uuid = Ecto.UUID.generate()
-    extension = ContentType.extension(entry.client_type)
-
-    with {:ok, %{size: file_size}} <- Storage.save_original(album.id, uuid, extension, path),
-         :ok <- generate_thumbnail(album.id, uuid, path),
-         {:ok, dimensions} <- Thumbnail.get_dimensions(path),
-         {:ok, exif} <- Thumbnail.get_exif_data(path) do
-      photo_attrs = %{
-        uuid: uuid,
-        original_filename: entry.client_name,
-        content_type: entry.client_type,
-        file_size: file_size,
-        width: dimensions.width,
-        height: dimensions.height,
-        taken_at: exif[:taken_at],
-        album_id: album.id,
-        uploader_id: uploader && uploader.id
-      }
-
-      case Albums.create_photo(photo_attrs) do
-        {:ok, photo} ->
-          # Enqueue background preview generation
-          PreviewGenerationWorker.enqueue(photo)
-          {:ok, photo}
-
-        {:error, changeset} ->
-          Logger.error("Failed to create photo record: #{inspect(changeset.errors)}")
-          {:error, :database_error}
-      end
-    else
-      {:error, reason} = error ->
-        Logger.error("Failed to process upload #{entry.client_name}: #{inspect(reason)}")
-        error
-    end
-  end
-
-  @spec generate_thumbnail(integer(), String.t(), String.t()) :: :ok
-  defp generate_thumbnail(album_id, uuid, path) do
-    case Thumbnail.generate(path) do
-      {:ok, thumb_binary} ->
-        case Storage.save_thumbnail(album_id, uuid, thumb_binary) do
-          {:ok, _path} -> :ok
-          {:error, reason} ->
-            Logger.warning("Failed to save thumbnail: #{inspect(reason)}")
-            :ok  # Continue without thumbnail
-        end
-
-      {:error, reason} ->
-        Logger.warning("Failed to generate thumbnail: #{inspect(reason)}")
-        :ok  # Continue without thumbnail
-    end
-  end
-
-  @spec build_upload_flash_message(non_neg_integer(), non_neg_integer()) :: String.t()
-  defp build_upload_flash_message(success_count, 0) do
-    ngettext("%{count} Foto erfolgreich hochgeladen!", "%{count} Fotos erfolgreich hochgeladen!", success_count, count: success_count)
-  end
-
-  defp build_upload_flash_message(success_count, failure_count) do
-    gettext("%{success} Foto(s) hochgeladen. %{failure} fehlgeschlagen.", success: success_count, failure: failure_count)
-  end
 
   @spec navigate_photo(Phoenix.LiveView.Socket.t(), integer()) :: {:noreply, Phoenix.LiveView.Socket.t()}
   defp navigate_photo(socket, direction) do
@@ -982,7 +947,7 @@ defmodule PhotoShareWeb.AlbumLive do
                 </button>
               </div>
 
-              <form phx-submit="save_photos" phx-change="validate" id="upload-form" phx-hook="FastUploadPreview">
+              <form phx-submit="save_photos" phx-change="validate" id="upload-form" phx-hook="SequentialUpload">
                 <div
                   phx-drop-target={@uploads.photos.ref}
                   class="relative border-2 border-dashed border-theme rounded-xl p-8 text-center transition-colors hover:border-brand-primary"
@@ -1001,19 +966,41 @@ defmodule PhotoShareWeb.AlbumLive do
                   <p class="text-xs text-theme-muted mt-4"><%= gettext("JPEG, PNG, GIF, WebP, HEIC • Max. 200MB pro Datei") %></p>
                 </div>
 
-                <!-- Upload entries -->
+                <!-- Sequential upload progress indicator -->
+                <div id="sequential-progress" class="hidden mt-4 p-3 rounded-lg bg-surface border border-theme">
+                  <div class="flex items-center gap-3">
+                    <svg class="w-5 h-5 animate-spin" style={"color: #{@colors.brand_primary};"} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <span class="text-sm text-theme-secondary" data-progress-text><%= gettext("Hochladen...") %></span>
+                  </div>
+                </div>
+
+                <!-- Upload entries list -->
                 <%= if length(@uploads.photos.entries) > 0 do %>
                   <% valid_entries = Enum.filter(@uploads.photos.entries, & &1.valid?) %>
                   <div class="mt-4 space-y-2 max-h-48 overflow-y-auto">
                     <%= for entry <- @uploads.photos.entries do %>
                       <% entry_errors = upload_errors(@uploads.photos, entry) %>
-                      <div class={"flex items-center gap-3 p-2 rounded-lg #{if entry.valid?, do: "bg-surface", else: "bg-red-500/20 border border-red-500/30"}"}>
+                      <div
+                        data-entry-ref={entry.ref}
+                        class={"flex items-center gap-3 p-2 rounded-lg #{if entry.valid?, do: "bg-surface", else: "bg-red-500/20 border border-red-500/30"}"}
+                      >
                         <div class="w-10 h-10 rounded bg-surface-hover flex items-center justify-center overflow-hidden">
                           <%= if entry.valid? do %>
-                            <!-- Fast icon-based preview (avoids reading file for data URL) -->
-                            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" style={"color: #{@colors.brand_primary};"} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
-                            </svg>
+                            <%= if entry.progress > 0 and entry.progress < 100 do %>
+                              <!-- Uploading spinner -->
+                              <svg class="w-5 h-5 animate-spin" style={"color: #{@colors.brand_primary};"} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                              </svg>
+                            <% else %>
+                              <!-- Waiting icon -->
+                              <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" style={"color: #{@colors.brand_primary};"} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+                              </svg>
+                            <% end %>
                           <% else %>
                             <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
@@ -1052,6 +1039,7 @@ defmodule PhotoShareWeb.AlbumLive do
                   <%= if length(valid_entries) > 0 do %>
                     <button
                       type="submit"
+                      id="upload-submit-btn"
                       class="w-full mt-4 py-3 px-4 text-white font-semibold rounded-xl hover:shadow-lg transition-all"
                       style={"background: linear-gradient(to right, #{@colors.brand_primary}, #{@colors.brand_secondary});"}
                     >

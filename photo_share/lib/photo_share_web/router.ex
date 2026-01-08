@@ -94,6 +94,13 @@ defmodule PhotoShareWeb.Router do
     get "/health", HealthController, :check
   end
 
+  # File upload endpoint for sequential uploads
+  scope "/api/upload", PhotoShareWeb do
+    pipe_through :api
+
+    post "/:slug", UploadController, :create
+  end
+
   # Push notification API
   scope "/api/push", PhotoShareWeb do
     pipe_through :api
